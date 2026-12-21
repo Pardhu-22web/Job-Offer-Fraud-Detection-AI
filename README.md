@@ -4,7 +4,7 @@ An end-to-end, explainable Machine Learning & NLP portfolio project designed to 
 
 > **Important Disclaimer:** Predictions from this system are **risk assessments, not guarantees**. An ML model can never prove that an offer is definitively genuine or fraudulent. Outputs will use calibrated risk framing such as **Suspicious**, **Legitimate-looking**, and **Needs further verification**.
 
-> **Current Status:** **Phase 1 (Setup & Alignment)** and **Phase 2 (Exploratory Data Analysis)** are complete. No model training, preprocessing pipeline, or backend/frontend code has been implemented yet.
+> **Current Status:** **Phase 1 (Setup & Alignment)**, **Phase 2 (Exploratory Data Analysis)**, and **Phase 3 (Data Preparation & Near-Duplicate Audit)** are complete. No Phase 4 preprocessing, TF-IDF vectorization, model training, or backend/frontend code has been implemented yet.
 
 ---
 
@@ -138,7 +138,7 @@ python src/data/eda.py
 
 - [x] **Phase 1:** Environment and project setup (including baseline dataset prep & Git init)
 - [x] **Phase 2:** Exploratory Data Analysis (EDA)
-- [ ] **Phase 3:** Data preparation & near-duplicate audit
+- [x] **Phase 3:** Data preparation & near-duplicate audit (see `reports/duplicate_audit_report.md`; 6 mixed-label groups flagged for manual review before Phase 5)
 - [ ] **Phase 4:** NLP text normalization and TF-IDF feature engineering
 - [ ] **Phase 5:** Model development (Logistic Regression, Naive Bayes, Linear SVM)
 - [ ] **Phase 6:** Evaluation, error analysis, and threshold tuning
