@@ -1,0 +1,56 @@
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Environment variables & secrets (keep .env.example committed)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets.*
+credentials.json
+
+# Raw & external datasets (preserve locally; see README for provenance)
+data/raw/*.csv
+data/raw/*.tsv
+data/raw/*.json
+data/external/*.csv
+data/external/*.tsv
+data/external/*.json
+
+# Processed datasets (reproducible via src/data/prepare_data.py)
+data/processed/*.csv
+
+# Trained model artifacts (generated locally during training phases)
+models/*.joblib
+models/*.pkl
+models/*.pickle
+
+# Temporary files & logs
+*.tmp
+*.temp
+*.log
+*.swp
+*.swo
+*~
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

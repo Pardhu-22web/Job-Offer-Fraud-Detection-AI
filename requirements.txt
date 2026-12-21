@@ -1,0 +1,8 @@
+# Approved technology stack (pinned to installed versions in .venv)
+pandas==3.1.2
+numpy==2.5.5
+scikit-learn==1.10.0
+matplotlib==3.11.2
+seaborn==0.13.2
+# Installed automatically as a dependency of scikit-learn:
+joblib==1.6.0

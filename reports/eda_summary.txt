@@ -1,0 +1,182 @@
+========================================================================
+PHASE 2: EXPLORATORY DATA ANALYSIS (EMSCAD)
+========================================================================
+
+--- 1. Dataset Overview ---
+Raw dataset path        : C:\Users\gpart\.gemini\antigravity\scratch\job-offer-fraud-detection\data\raw\fake_job_postings.csv
+Raw shape               : 17,880 rows x 18 columns
+Processed dataset path  : C:\Users\gpart\.gemini\antigravity\scratch\job-offer-fraud-detection\data\processed\recruitment_messages.csv
+Processed shape         : 15,872 rows x 6 columns
+Deduplicated full join  : 15,872 rows (matched on unique job_id)
+
+Raw column data types:
+  job_id                : int64
+  title                 : str
+  location              : str
+  department            : str
+  salary_range          : str
+  company_profile       : str
+  description           : str
+  requirements          : str
+  benefits              : str
+  telecommuting         : int64
+  has_company_logo      : int64
+  has_questions         : int64
+  employment_type       : str
+  required_experience   : str
+  required_education    : str
+  industry              : str
+  function              : str
+  fraudulent            : int64
+
+--- 2. Class Distribution ---
+
+Raw EMSCAD (n = 17,880):
+  0 (Legitimate-looking): 17,014 (95.16%)
+  1 (Suspicious)        :    866 ( 4.84%)
+  Imbalance ratio       : 19.65 legitimate per 1 suspicious posting
+
+Deduplicated EMSCAD (n = 15,872):
+  0 (Legitimate-looking): 15,159 (95.51%)
+  1 (Suspicious)        :    713 ( 4.49%)
+  Imbalance ratio       : 21.26 legitimate per 1 suspicious posting
+  -> Dummy majority baseline on deduplicated data would get 95.51% accuracy but 0.00% recall on scams.
+
+--- 3. Missing Values (Deduplicated EMSCAD, n = 15,872) ---
+Column                  Overall %    Legit %    Susp. %   Diff (S-L)
+company_profile            19.28%     17.09%     65.78%      +48.69 pp
+required_experience        36.98%     36.49%     47.27%      +10.77 pp
+benefits                   41.45%     41.27%     45.30%       +4.03 pp
+requirements               14.16%     14.00%     17.53%       +3.53 pp
+employment_type            20.07%     19.92%     23.14%       +3.22 pp
+required_education         46.38%     46.25%     49.23%       +2.98 pp
+industry                   28.11%     28.04%     29.59%       +1.55 pp
+function                   33.76%     33.74%     34.36%       +0.63 pp
+description                 0.01%      0.00%      0.14%       +0.14 pp
+location                    2.11%      2.10%      2.24%       +0.14 pp
+title                       0.00%      0.00%      0.00%       +0.00 pp
+department                 61.56%     61.64%     59.89%       -1.75 pp
+salary_range               83.03%     83.51%     72.93%      -10.58 pp
+
+  Note: Key raw-dataset missing % for comparison:
+    title             : overall= 0.00% | legit= 0.00% | susp= 0.00%
+    company_profile   : overall=18.50% | legit=15.99% | susp=67.78%
+    description       : overall= 0.01% | legit= 0.00% | susp= 0.12%
+    requirements      : overall=15.08% | legit=14.94% | susp=17.78%
+    benefits          : overall=40.34% | legit=40.25% | susp=42.03%
+
+--- 4. Text Length Distributions (Word Counts, Deduplicated) ---
+Field              Class                Mean   Median      P95      Max
+title              Legitimate (0)        3.8      3.0      8.0       19
+title              Suspicious (1)        3.7      3.0      7.0       15
+company_profile    Legitimate (0)       99.6     86.0    263.0      885
+company_profile    Suspicious (1)       34.1      0.0    147.0      220
+description        Legitimate (0)      176.7    151.0    399.0    2,115
+description        Suspicious (1)      169.7    122.0    493.0    1,183
+requirements       Legitimate (0)       83.9     68.0    228.0    1,645
+requirements       Suspicious (1)       62.5     38.0    180.2      471
+benefits           Legitimate (0)       31.7      9.0    127.0      694
+benefits           Suspicious (1)       29.3      3.0    162.8      381
+message_text       Legitimate (0)      395.7    370.0    768.0    2,118
+message_text       Suspicious (1)      299.3    244.0    722.2    1,338
+
+--- 5. Top Words & Phrases (% of Postings Containing Term) ---
+
+Top 12 Unigrams — Legitimate-looking:
+  experience          : legit= 82.3% | susp= 69.6%
+  work                : legit= 76.7% | susp= 72.9%
+  team                : legit= 73.2% | susp= 47.8%
+  skills              : legit= 59.1% | susp= 55.5%
+  company             : legit= 57.1% | susp= 51.2%
+  years               : legit= 53.7% | susp= 39.7%
+  time                : legit= 52.2% | susp= 53.3%
+  new                 : legit= 51.7% | susp= 31.7%
+  working             : legit= 51.0% | susp= 34.5%
+  business            : legit= 50.0% | susp= 36.7%
+  looking             : legit= 46.9% | susp= 30.9%
+  management          : legit= 44.8% | susp= 38.3%
+
+Top 12 Unigrams — Suspicious:
+  work                : susp= 72.9% | legit= 76.7%
+  experience          : susp= 69.6% | legit= 82.3%
+  skills              : susp= 55.5% | legit= 59.1%
+  time                : susp= 53.3% | legit= 52.2%
+  company             : susp= 51.2% | legit= 57.1%
+  team                : susp= 47.8% | legit= 73.2%
+  amp                 : susp= 46.1% | legit= 39.5%
+  years               : susp= 39.7% | legit= 53.7%
+  services            : susp= 39.0% | legit= 39.2%
+  position            : susp= 39.0% | legit= 32.6%
+  benefits            : susp= 38.6% | legit= 25.3%
+  management          : susp= 38.3% | legit= 44.8%
+
+Top 12 Unigrams Most Over-Represented in Suspicious (diff = S - L, min 25 docs):
+  encouraged          : +16.0 pp (susp=17.3% [123], legit= 1.3% [  193])
+  benefits            : +13.3 pp (susp=38.6% [275], legit=25.3% [ 3833])
+  oil                 : +12.5 pp (susp=14.6% [104], legit= 2.1% [  322])
+  earn                : +12.4 pp (susp=14.0% [100], legit= 1.6% [  246])
+  staffing            : +12.1 pp (susp=16.3% [116], legit= 4.2% [  632])
+  administrative      : +11.4 pp (susp=16.5% [118], legit= 5.2% [  788])
+  corporate           : +10.8 pp (susp=18.8% [134], legit= 8.0% [ 1209])
+  duties              : +10.6 pp (susp=25.7% [183], legit=15.1% [ 2286])
+  bonuses             : +10.4 pp (susp=13.2% [ 94], legit= 2.8% [  426])
+  entry               : +10.1 pp (susp=15.6% [111], legit= 5.5% [  831])
+  gas                 :  +9.9 pp (susp=12.3% [ 88], legit= 2.4% [  363])
+  area                :  +9.9 pp (susp=19.8% [141], legit= 9.8% [ 1491])
+
+Top 12 Bigrams — Legitimate-looking:
+  communication skills      : legit= 21.8% | susp= 20.8%
+  years experience          : legit= 20.0% | susp= 16.1%
+  customer service          : legit= 16.5% | susp= 20.1%
+  fast paced                : legit= 14.3% | susp=  9.3%
+  long term                 : legit=  9.9% | susp=  9.1%
+  ability work              : legit=  9.7% | susp= 12.9%
+  social media              : legit=  9.6% | susp=  1.1%
+  fast growing              : legit=  9.5% | susp=  0.7%
+  high quality              : legit=  9.4% | susp=  4.5%
+  problem solving           : legit=  9.0% | susp=  7.7%
+  experience working        : legit=  8.8% | susp=  7.9%
+  work closely              : legit=  8.0% | susp=  3.2%
+
+Top 12 Bigrams — Suspicious:
+  communication skills      : susp= 20.8% | legit= 21.8%
+  customer service          : susp= 20.1% | legit= 16.5%
+  years experience          : susp= 16.1% | legit= 20.0%
+  ability work              : susp= 12.9% | legit=  9.7%
+  data entry                : susp= 12.6% | legit=  1.4%
+  work life                 : susp= 11.2% | legit=  2.8%
+  leveraging career         : susp= 10.9% | legit=  0.0%
+  high school               : susp= 10.9% | legit=  4.3%
+  able work                 : susp= 10.8% | legit=  6.2%
+  compensation package      : susp= 10.8% | legit=  1.9%
+  candidates encouraged     : susp= 10.5% | legit=  0.0%
+  oil gas                   : susp= 10.2% | legit=  0.7%
+
+Top 12 Bigrams Most Over-Represented in Suspicious (diff = S - L, min 25 docs):
+  data entry                : +11.3 pp (susp=12.6% [ 90], legit= 1.4% [  205])
+  leveraging career         : +10.9 pp (susp=10.9% [ 78], legit= 0.0% [    0])
+  candidates encouraged     : +10.5 pp (susp=10.5% [ 75], legit= 0.0% [    2])
+  oil gas                   :  +9.6 pp (susp=10.2% [ 73], legit= 0.7% [  102])
+  compensation package      :  +8.9 pp (susp=10.8% [ 77], legit= 1.9% [  282])
+  work life                 :  +8.4 pp (susp=11.2% [ 80], legit= 2.8% [  429])
+  signing bonus             :  +8.4 pp (susp= 8.4% [ 60], legit= 0.0% [    5])
+  staffing solutions        :  +8.1 pp (susp= 8.6% [ 61], legit= 0.4% [   67])
+  year access               :  +7.7 pp (susp= 7.9% [ 56], legit= 0.1% [   18])
+  gas industry              :  +7.5 pp (susp= 8.6% [ 61], legit= 1.1% [  166])
+  bonus program             :  +7.5 pp (susp= 7.9% [ 56], legit= 0.4% [   61])
+  referral bonus            :  +7.4 pp (susp= 7.9% [ 56], legit= 0.5% [   70])
+
+--- 6. Text Artifacts Observed (Useful for Phase 3 Planning) ---
+  Contains HTML entities (&amp;, etc.) : 6,477 (40.81%)
+  Contains anonymized placeholders     : 5,353 (33.73%)  [e.g., #URL_, #EMAIL_, #PHONE_]
+    #URL_     : legit= 28.8% | susp= 36.7%
+    #EMAIL_   : legit=  6.9% | susp= 15.6%
+    #PHONE_   : legit=  2.5% | susp= 10.8%
+
+--- 7. Saved Charts ---
+  C:\Users\gpart\.gemini\antigravity\scratch\job-offer-fraud-detection\reports\figures\01_class_distribution.png
+  C:\Users\gpart\.gemini\antigravity\scratch\job-offer-fraud-detection\reports\figures\02_missing_values_by_class.png
+  C:\Users\gpart\.gemini\antigravity\scratch\job-offer-fraud-detection\reports\figures\03_text_length_distributions.png
+  C:\Users\gpart\.gemini\antigravity\scratch\job-offer-fraud-detection\reports\figures\04_top_unigrams_by_class.png
+  C:\Users\gpart\.gemini\antigravity\scratch\job-offer-fraud-detection\reports\figures\05_top_bigrams_by_class.png
+  C:\Users\gpart\.gemini\antigravity\scratch\job-offer-fraud-detection\reports\figures\06_term_prevalence_difference.png
