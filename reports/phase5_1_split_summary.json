@@ -1,0 +1,199 @@
+{
+  "method": "StratifiedGroupKFold",
+  "n_splits": 7,
+  "shuffle": true,
+  "random_state": 42,
+  "test_fold": 0,
+  "validation_fold": 1,
+  "train_folds": [
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "input_file": "data/processed/recruitment_messages_normalized.csv",
+  "input_sha256": "219EFACA4CFDF16BD02A1044FA5EEDFD783810B092A818CD496606DEF0CDCAE7",
+  "raw_sha256": "59253295129D8B6A27607F9904F7D4DDF4DBB0EE35E079C7EB51B58B5E62BF60",
+  "total_rows": 15872,
+  "total_groups": 11569,
+  "total_legit_0": 15159,
+  "total_suspicious_1": 713,
+  "overall_suspicious_pct": 4.49,
+  "splits": {
+    "train": {
+      "rows": 11338,
+      "pct_of_rows": 71.43,
+      "groups": 8273,
+      "pct_of_groups": 71.51,
+      "legit_0": 10828,
+      "suspicious_1": 510,
+      "suspicious_pct": 4.5,
+      "legit_pct": 95.5,
+      "largest_group_size": 54,
+      "conflict_groups": [
+        "GRP_0079",
+        "GRP_0146",
+        "GRP_0164",
+        "GRP_1036",
+        "GRP_1306"
+      ],
+      "conflict_rows": 25
+    },
+    "validation": {
+      "rows": 2266,
+      "pct_of_rows": 14.28,
+      "groups": 1651,
+      "pct_of_groups": 14.27,
+      "legit_0": 2165,
+      "suspicious_1": 101,
+      "suspicious_pct": 4.46,
+      "legit_pct": 95.54,
+      "largest_group_size": 153,
+      "conflict_groups": [],
+      "conflict_rows": 0
+    },
+    "test": {
+      "rows": 2268,
+      "pct_of_rows": 14.29,
+      "groups": 1645,
+      "pct_of_groups": 14.22,
+      "legit_0": 2166,
+      "suspicious_1": 102,
+      "suspicious_pct": 4.5,
+      "legit_pct": 95.5,
+      "largest_group_size": 216,
+      "conflict_groups": [
+        "GRP_1208"
+      ],
+      "conflict_rows": 2
+    }
+  },
+  "folds": [
+    {
+      "fold": 0,
+      "split": "test",
+      "rows": 2268,
+      "groups": 1645,
+      "legit_0": 2166,
+      "suspicious_1": 102,
+      "suspicious_pct": 4.5
+    },
+    {
+      "fold": 1,
+      "split": "validation",
+      "rows": 2266,
+      "groups": 1651,
+      "legit_0": 2165,
+      "suspicious_1": 101,
+      "suspicious_pct": 4.46
+    },
+    {
+      "fold": 2,
+      "split": "train",
+      "rows": 2266,
+      "groups": 1651,
+      "legit_0": 2165,
+      "suspicious_1": 101,
+      "suspicious_pct": 4.46
+    },
+    {
+      "fold": 3,
+      "split": "train",
+      "rows": 2266,
+      "groups": 1655,
+      "legit_0": 2165,
+      "suspicious_1": 101,
+      "suspicious_pct": 4.46
+    },
+    {
+      "fold": 4,
+      "split": "train",
+      "rows": 2272,
+      "groups": 1655,
+      "legit_0": 2168,
+      "suspicious_1": 104,
+      "suspicious_pct": 4.58
+    },
+    {
+      "fold": 5,
+      "split": "train",
+      "rows": 2267,
+      "groups": 1656,
+      "legit_0": 2165,
+      "suspicious_1": 102,
+      "suspicious_pct": 4.5
+    },
+    {
+      "fold": 6,
+      "split": "train",
+      "rows": 2267,
+      "groups": 1656,
+      "legit_0": 2165,
+      "suspicious_1": 102,
+      "suspicious_pct": 4.5
+    }
+  ],
+  "mixed_label_group_placements": {
+    "GRP_0079": {
+      "split": "train",
+      "fold": 6,
+      "rows": 9,
+      "legit_0": 7,
+      "suspicious_1": 2
+    },
+    "GRP_0146": {
+      "split": "train",
+      "fold": 4,
+      "rows": 6,
+      "legit_0": 3,
+      "suspicious_1": 3
+    },
+    "GRP_0164": {
+      "split": "train",
+      "fold": 3,
+      "rows": 6,
+      "legit_0": 5,
+      "suspicious_1": 1
+    },
+    "GRP_1036": {
+      "split": "train",
+      "fold": 5,
+      "rows": 2,
+      "legit_0": 1,
+      "suspicious_1": 1
+    },
+    "GRP_1208": {
+      "split": "test",
+      "fold": 0,
+      "rows": 2,
+      "legit_0": 1,
+      "suspicious_1": 1
+    },
+    "GRP_1306": {
+      "split": "train",
+      "fold": 6,
+      "rows": 2,
+      "legit_0": 1,
+      "suspicious_1": 1
+    }
+  },
+  "zero_group_overlap_verified": true,
+  "input_columns": [
+    "job_id",
+    "message_text",
+    "label",
+    "category",
+    "source_type",
+    "source_name",
+    "dup_group_id",
+    "dup_group_size",
+    "is_near_dup_group",
+    "group_legit_count",
+    "group_suspicious_count",
+    "group_has_label_conflict",
+    "group_match_reason",
+    "max_jaccard_in_group",
+    "normalized_text"
+  ]
+}
