@@ -39,6 +39,9 @@ data/processed/*.csv
 models/*.joblib
 models/*.pkl
 models/*.pickle
+models/**/*.joblib
+models/**/*.pkl
+models/**/*.pickle
 
 # Temporary files & logs
 *.tmp
