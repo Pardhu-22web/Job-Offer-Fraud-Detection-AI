@@ -233,18 +233,30 @@ class TestAppFactoryAndLifespan(unittest.TestCase):
             self.assertEqual(app_pipe_fail.state.startup_error, "pipeline_init_failed:RuntimeError")
             self.assertNotIn(secret_path, app_pipe_fail.state.startup_error)
 
-    def test_docs_toggle_and_no_api_routes_registered_yet(self) -> None:
+    def test_docs_toggle_and_v1_routes_registered(self) -> None:
+        mock_pipeline = MagicMock(spec=HybridDetectionPipeline)
         app_no_docs = create_app(
             settings=APISettings(api_docs_enabled=False),
-            pipeline=MagicMock(spec=HybridDetectionPipeline),
+            pipeline=mock_pipeline,
         )
         self.assertIsNone(app_no_docs.docs_url)
         self.assertIsNone(app_no_docs.redoc_url)
         self.assertIsNone(app_no_docs.openapi_url)
 
-        route_paths = {getattr(r, "path", "") for r in app_no_docs.routes}
-        self.assertNotIn("/api/v1/health", route_paths)
-        self.assertNotIn("/api/v1/analyze", route_paths)
+        with TestClient(app_no_docs) as client:
+            self.assertEqual(client.get("/docs").status_code, 404)
+            self.assertEqual(client.get("/redoc").status_code, 404)
+            self.assertEqual(client.get("/openapi.json").status_code, 404)
+            self.assertEqual(client.get("/api/v1/health").status_code, 200)
+            # Route exists and rejects empty body with 422 (not 404).
+            self.assertEqual(
+                client.post(
+                    "/api/v1/analyze",
+                    content=b"{}",
+                    headers={"Content-Type": "application/json"},
+                ).status_code,
+                422,
+            )
 
 
 if __name__ == "__main__":

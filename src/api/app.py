@@ -2,8 +2,8 @@
 Phase 8.3: FastAPI Application Factory & Lifespan Initialization
 ----------------------------------------------------------------
 Provides `create_app()` to construct and configure the FastAPI application
-without loading models at module import time or defining endpoints yet (API
-routes are deferred to Phase 8.4).
+without loading models at module import time and mounts the versioned
+`/api/v1` routes from `src/api/routes.py`.
 
 Lifecycle guarantees:
 - Loads the operator-controlled trusted domain registry strictly from
@@ -26,11 +26,14 @@ from contextlib import asynccontextmanager
 import logging
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from src.api.config import APISettings, load_api_settings
 from src.api.registry import load_trusted_reference_registry
+from src.api.routes import build_validation_error_detail, router as api_v1_router
 from src.inference.pipeline import HybridDetectionPipeline
 
 
@@ -129,5 +132,17 @@ def create_app(
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type"],
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def _safe_validation_exception_handler(
+        _request: Request,
+        exc: RequestValidationError,
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": build_validation_error_detail(exc)},
+        )
+
+    app.include_router(api_v1_router)
 
     return app
