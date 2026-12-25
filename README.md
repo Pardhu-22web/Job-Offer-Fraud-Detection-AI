@@ -4,7 +4,7 @@ An end-to-end, explainable Machine Learning & NLP portfolio project designed to 
 
 > **Important Disclaimer:** Predictions from this system are **risk assessments, not guarantees**. An ML model can never prove that an offer is definitively genuine or fraudulent. Outputs will use calibrated risk framing such as **Suspicious**, **Legitimate-looking**, and **Needs further verification**.
 
-> **Current Status:** **Phase 1 (Setup & Alignment)**, **Phase 2 (Exploratory Data Analysis)**, and **Phase 3 (Data Preparation & Near-Duplicate Audit)** are complete. No Phase 4 preprocessing, TF-IDF vectorization, model training, or backend/frontend code has been implemented yet.
+> **Current Status:** **Phases 1–7 (Data, EDA, Normalization, Baselines, Error Analysis, Controlled Experiments, Hybrid Detection Pipeline)** and **Phase 8.1–8.5 (FastAPI Backend Setup, Schemas, Endpoints, and Local Uvicorn Runtime Launcher)** are complete. Frontend development (Phase 9) has not started yet.
 
 ---
 
@@ -23,17 +23,13 @@ Initial baseline scope (text-only binary classification on EMSCAD):
 
 ---
 
-## Technology Stack (Current Phase Only)
+## Technology Stack
 
-Only initial ML dependencies are installed right now in `.venv`:
-- **Python 3.14.2**
-- **Pandas (`3.1.2`)** — loading, validation, deduplication, and EDA tables
-- **NumPy (`2.5.5`)** — numerical operations
-- **Scikit-learn (`1.10.0`)** — exploratory vectorization now; pipelines, TF-IDF, linear classifiers, and evaluation later
-- **Matplotlib (`3.11.2`) & Seaborn (`0.13.2`)** — EDA charts and evaluation visualizations
-- **Joblib (`1.6.0`)** — model persistence (installed with scikit-learn)
+Verified in `.venv` (**Python 3.14.2**, pinned in `requirements.txt`):
+- **ML & Data:** Pandas (`3.1.2`), NumPy (`2.5.5`), Scikit-learn (`1.10.0`), Joblib (`1.6.0`), Matplotlib (`3.11.2`), Seaborn (`0.13.2`)
+- **Backend API (Phase 8):** FastAPI (`0.168.4`), Uvicorn (`0.58.0`), Pydantic (`2.14.4`), Starlette (`1.11.2`), HTTPX (`0.29.0`)
 
-Planned for later phases (not installed yet): FastAPI + Pydantic (Phase 8), React + Vite + Tailwind CSS (Phase 9), PostgreSQL (only if needed).
+Planned for later phases (not implemented yet): React + Vite + Tailwind CSS (Phase 9).
 
 ---
 
@@ -43,29 +39,29 @@ Planned for later phases (not installed yet): FastAPI + Pydantic (Phase 8), Reac
 job-offer-fraud-detection/
 ├── data/
 │   ├── raw/                     # Original untouched datasets (never edit manually)
-│   ├── processed/               # Cleaned, deduplicated baseline CSV (reproducible)
+│   ├── processed/               # Cleaned, deduplicated baseline CSV & splits (reproducible)
 │   └── external/                # Future additional datasets with documented provenance
-├── models/                      # Saved trained pipelines (.joblib, ignored by Git)
-├── reports/
-│   ├── eda_summary.txt          # Phase 2 reproducible EDA report
-│   └── figures/                 # Phase 2 saved EDA visualizations (6 PNG charts)
+├── models/
+│   └── baselines/               # Saved trained pipelines (.joblib, ignored by Git)
+├── reports/                     # EDA, feature, split, baseline, error-analysis & E1/E2 reports
+│   ├── figures/                 # Saved EDA and error-analysis PNG charts
+│   └── phase6_2/                # Controlled TF-IDF & hyperparameter experiment outputs
 ├── notebooks/                   # Optional exploratory notebooks (placeholder)
 ├── src/
-│   ├── data/
-│   │   ├── prepare_data.py      # Phase 1: Schema check, dedup, provenance tagging
-│   │   └── eda.py               # Phase 2: Read-only EDA & visualization generation
-│   ├── features/                # Phase 4 (planned): Text normalization & TF-IDF
-│   ├── models/                  # Phase 5 (planned): Model training & comparison
-│   ├── evaluation/              # Phase 6 (planned): Metrics, error & threshold analysis
-│   └── inference/               # Phase 7 (planned): Prediction & explanation interface
-├── tests/                       # Automated tests (planned)
-├── .env.example                 # Environment variable template (no secrets)
+│   ├── data/                    # Phase 1–3 & 5.1: prep, EDA, duplicate audit, group splits
+│   ├── features/                # Phase 4: text normalization & TF-IDF builders
+│   ├── models/                  # Phase 5.2 & 6.2: baseline training & E1/E2 experiments
+│   ├── evaluation/              # Phase 5.2 & 6.1: metrics & validation error analysis
+│   ├── inference/               # Phase 7: ML, rules, URL, company, OOD, risk & pipeline
+│   └── api/                     # Phase 8: FastAPI config, registry, schemas, app, routes & main
+├── tests/                       # 18 unittest modules covering Phases 3–8
+├── .env.example                 # Environment variable template (not auto-loaded; no secrets)
 ├── .gitignore                   # Excludes venv, datasets, models, secrets, temp files
-├── requirements.txt             # Pinned Python ML dependencies
+├── requirements.txt             # Pinned Python ML & FastAPI dependencies
 └── README.md                    # Documentation & dataset provenance
 ```
 
-*(Note: `backend/` and `frontend/` directories will be created when Phases 8–9 begin.)*
+*(Note: Frontend code will be added when Phase 9 begins.)*
 
 ---
 
@@ -134,16 +130,120 @@ python src/data/eda.py
 
 ---
 
+## Backend API (Phase 8 — Local Runtime)
+
+The FastAPI backend is a thin, offline HTTP layer over the Phase 7 Hybrid Detection Pipeline.
+
+### Prerequisites
+
+- **Python:** `3.14.2` (project environment verified in `.venv`)
+- **Virtual environment setup & dependency installation (Windows PowerShell):**
+
+```powershell
+cd C:\Users\gpart\.gemini\antigravity\scratch\job-offer-fraud-detection
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### Required Model Artifacts
+
+Full ML operational mode requires these two local, Git-ignored Phase 5.2 balanced baseline artifacts:
+
+- `models/baselines/logreg_balanced.joblib` (class-weighted Logistic Regression; `predict_proba` and OOD vocabulary)
+- `models/baselines/linear_svc_balanced.joblib` (class-weighted LinearSVC; raw `decision_function` margin, **not** a probability)
+
+Do **not** commit or copy model binaries into Git. If either artifact is missing or fails validation, the backend still starts in **degraded** mode (`ml_models_ready: false`) and continues running offline rule, URL, and company checks.
+
+### Start and Stop the Backend (Windows PowerShell)
+
+Recommended launcher (honors `API_HOST` and `API_PORT` from process environment variables):
+
+```powershell
+.\.venv\Scripts\python.exe -m src.api.main
+```
+
+Alternative direct Uvicorn factory command (uses `--host` and `--port` CLI flags instead of `API_HOST`/`API_PORT`):
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn src.api.app:create_app --factory --host 127.0.0.1 --port 8000
+```
+
+Stop the server cleanly with `Ctrl+C` in the terminal running Uvicorn.
+
+### Environment Configuration
+
+All settings are read strictly from `os.environ`. **`.env.example` is a template only — `.env` files are NOT automatically loaded.** Export variables in PowerShell before launching, for example:
+
+```powershell
+$env:API_HOST = "127.0.0.1"
+$env:API_PORT = "8000"
+.\.venv\Scripts\python.exe -m src.api.main
+```
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `API_HOST` | `127.0.0.1` | Hostname, IPv4, or bare IPv6 bind address for `src.api.main` |
+| `API_PORT` | `8000` | TCP port (`1`–`65535`, ASCII digits only) for `src.api.main` |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated exact `http://` or `https://` origins (no wildcards) |
+| `MAX_REQUEST_BODY_BYTES` | `262144` (256 KiB) | Bounded wire-byte limit (`1024`–`10485760` bytes) for `POST /api/v1/analyze` |
+| `TRUSTED_REGISTRY_PATH` | unset (`{}`) | Operator-only JSON file mapping company names to trusted non-free domains |
+| `API_DOCS_ENABLED` | `true` | Enables or disables `/docs`, `/redoc`, and `/openapi.json` |
+
+### API Endpoints
+
+| Endpoint | Purpose |
+| :--- | :--- |
+| `GET /api/v1/health` | Pipeline readiness check (`operational`, `degraded`, or `unavailable`) |
+| `POST /api/v1/analyze` | Single-message offline hybrid risk assessment (`AnalyzeRequest` → `AnalyzeResponse`) |
+| `GET /docs` | Swagger UI (when `API_DOCS_ENABLED=true`) |
+| `GET /redoc` | ReDoc documentation (when `API_DOCS_ENABLED=true`) |
+
+Health states:
+- **Operational (`HTTP 200`, `status: "ok"`):** Pipeline initialized, both ML models loaded (`ml_models_ready: true`), and OOD vocabulary loaded.
+- **Degraded (`HTTP 200`, `status: "degraded"`):** Pipeline initialized, but one or more ML models, OOD vocabulary, or readiness attributes are missing/unavailable. Non-ML checks still execute.
+- **Unavailable (`HTTP 503`, `status: "unavailable"`):** Pipeline is not initialized or startup failed (for example, an invalid configured `TRUSTED_REGISTRY_PATH`).
+
+Error statuses on `POST /api/v1/analyze`: `413` (body exceeds `MAX_REQUEST_BODY_BYTES`), `415` (unsupported/malformed `Content-Type` or charset), `422` (malformed JSON or schema error, sanitized without echoing `input`, `ctx`, or arbitrary extra key names), `503` (pipeline unavailable), `500` (unexpected internal error without sensitive details).
+
+### Sample Request (Windows PowerShell)
+
+```powershell
+$body = @{
+    raw_message     = "Hello, Northwind Software is hiring a Junior Python Developer. Please apply via our official careers portal."
+    claimed_company = "Northwind Software"
+    sender_email    = "careers@northwind.example"
+    application_url = "https://careers.northwind.example/jobs/101"
+} | ConvertTo-Json
+
+Invoke-RestMethod `
+    -Uri "http://127.0.0.1:8000/api/v1/analyze" `
+    -Method Post `
+    -ContentType "application/json" `
+    -Body $body
+```
+
+> **Risk Assessment Notice:** Outputs are **heuristic risk assessments (`0–100`), not calibrated fraud probabilities or guarantees** that an offer is genuine or fraudulent. Logistic Regression probabilities (class-weighted, uncalibrated) and LinearSVC decision margins (raw margins, not probabilities) are kept structurally distinct.
+
+### Security & Limitations
+
+- **Offline local inference only:** No live DNS lookups, URL fetching, or external API calls.
+- **No raw-message persistence:** Submitted messages are not stored in a database or logged in error responses.
+- **Server-controlled trusted domains:** `reference_domains` is never accepted on public requests (`extra="forbid"`). Only operator-configured `TRUSTED_REGISTRY_PATH` entries act as trusted references.
+- **Local MVP scope:** This local backend does not include TLS termination, authentication, rate limiting, or distributed workers. Production deployment requires additional infrastructure and security controls before exposing it beyond localhost.
+
+---
+
 ## Development Roadmap
 
 - [x] **Phase 1:** Environment and project setup (including baseline dataset prep & Git init)
 - [x] **Phase 2:** Exploratory Data Analysis (EDA)
 - [x] **Phase 3:** Data preparation & near-duplicate audit (see `reports/duplicate_audit_report.md`; 6 mixed-label groups flagged for manual review before Phase 5)
-- [ ] **Phase 4:** NLP text normalization and TF-IDF feature engineering
-- [ ] **Phase 5:** Model development (Logistic Regression, Naive Bayes, Linear SVM)
-- [ ] **Phase 6:** Evaluation, error analysis, and threshold tuning
-- [ ] **Phase 7:** Prediction system with interpretable indicators
-- [ ] **Phase 8:** Backend development (FastAPI)
+- [x] **Phase 4:** NLP text normalization and TF-IDF feature engineering
+- [x] **Phase 5:** Model development (Logistic Regression, Naive Bayes, Linear SVM)
+- [x] **Phase 6:** Evaluation, error analysis, and threshold tuning
+- [x] **Phase 7:** Hybrid prediction system with interpretable indicators
+- [x] **Phase 8 (8.1–8.5):** Backend development (FastAPI config, registry, schemas, endpoints, and local Uvicorn launcher)
 - [ ] **Phase 9:** Frontend development (React + Vite + Tailwind CSS)
 - [ ] **Phase 10:** Full application integration
 - [ ] **Phase 11:** Advanced capabilities (PDF/OCR, URL/domain checks, new datasets)
