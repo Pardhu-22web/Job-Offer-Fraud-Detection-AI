@@ -1,0 +1,82 @@
+import { PATTERN_STATUS_META, formatRatioPercent } from "../lib/formatters";
+import type { UnknownPatternResultResponse } from "../types/api";
+
+interface UncertaintyNoticeProps {
+  unknownPatternCheck: UnknownPatternResultResponse;
+  uncertaintyNotes: string[];
+}
+
+export function UncertaintyNotice({
+  unknownPatternCheck,
+  uncertaintyNotes,
+}: UncertaintyNoticeProps) {
+  const statusMeta = PATTERN_STATUS_META[unknownPatternCheck.status];
+
+  return (
+    <section
+      aria-labelledby="uncertainty-notice-heading"
+      className="rounded-xl border border-slate-200 bg-slate-50/80 p-5 shadow-sm"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id="uncertainty-notice-heading" className="text-sm font-semibold text-slate-900">
+          Familiarity &amp; Uncertainty Notes
+        </h3>
+        <span
+          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
+        >
+          <span aria-hidden="true">{statusMeta.symbol}</span>
+          <span>{statusMeta.label}</span>
+        </span>
+      </div>
+
+      <p className="mt-2 text-xs text-slate-700">
+        Unfamiliar or out-of-distribution text reflects{" "}
+        <strong className="font-semibold text-slate-900">uncertainty only</strong> — it adds{" "}
+        <strong className="font-semibold text-slate-900">0 risk points</strong> and does not
+        independently indicate fraud.
+      </p>
+
+      <dl className="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-3 text-xs sm:grid-cols-4">
+        <div className="min-w-0">
+          <dt className="text-[11px] text-slate-600">Lexical tokens</dt>
+          <dd className="mt-0.5 font-semibold tabular-nums text-slate-900">
+            {unknownPatternCheck.raw_word_count.toLocaleString("en-US")}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-[11px] text-slate-600">In-vocab features</dt>
+          <dd className="mt-0.5 font-semibold tabular-nums text-slate-900">
+            {unknownPatternCheck.in_vocab_features.toLocaleString("en-US")}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-[11px] text-slate-600">OOV rate</dt>
+          <dd className="mt-0.5 font-semibold tabular-nums text-slate-900">
+            {formatRatioPercent(unknownPatternCheck.tfidf_oov_rate)}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-[11px] text-slate-600">Non-Latin ratio</dt>
+          <dd className="mt-0.5 font-semibold tabular-nums text-slate-900">
+            {formatRatioPercent(unknownPatternCheck.non_latin_ratio)}
+          </dd>
+        </div>
+      </dl>
+
+      {unknownPatternCheck.notes.length > 0 || uncertaintyNotes.length > 0 ? (
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-slate-700">
+          {unknownPatternCheck.notes.map((note, idx) => (
+            <li key={`pattern-${idx}`} className="break-words [overflow-wrap:anywhere]">
+              {note}
+            </li>
+          ))}
+          {uncertaintyNotes.map((note, idx) => (
+            <li key={`uncertainty-${idx}`} className="break-words [overflow-wrap:anywhere]">
+              {note}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}

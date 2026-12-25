@@ -1,0 +1,387 @@
+import { describe, expect, it, vi } from "vitest";
+import { ApiClientError, analyzeOffer, checkHealth } from "../src/lib/apiClient";
+import type { AnalyzeResponse, HealthResponse } from "../src/types/api";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function makeHealth(overrides?: Partial<HealthResponse>): HealthResponse {
+  return {
+    status: "ok",
+    pipeline_ready: true,
+    analysis_mode: "operational",
+    api_version: "0.1.0",
+    startup_status: "ready",
+    ml_models_ready: true,
+    ...overrides,
+  };
+}
+
+function makeAnalysis(overrides?: Partial<AnalyzeResponse>): AnalyzeResponse {
+  return {
+    risk_level: "Low",
+    risk_score: 5,
+    risk_score_note: "Heuristic composite risk score (0-100); not a calibrated fraud probability.",
+    ml_result: {
+      status: "ok",
+      logreg_balanced: {
+        score_type: "predict_proba",
+        probability_suspicious: 0.2,
+        default_threshold: 0.5,
+        flagged: false,
+        heuristic_contribution: 0.25,
+      },
+      linear_svc_balanced: {
+        score_type: "decision_function",
+        decision_margin: -0.6,
+        default_threshold: 0.0,
+        flagged: false,
+        heuristic_contribution: 0.25,
+        note: "Raw SVM margin score; NOT a probability.",
+      },
+      model_agreement: "both_clear",
+      top_terms_filtered: [{ term: "careers", contribution: -0.1, direction: "legitimate" }],
+      notes: [],
+    },
+    detected_signals: [],
+    url_findings: {
+      urls_found_count: 1,
+      email_domains_found: ["northwind.example"],
+      overall_status: "no_suspicious_indicators",
+      items: [
+        {
+          domain: "careers.northwind.example",
+          scheme: "https",
+          status: "no_suspicious_indicators",
+          flags: [],
+          note: "Offline structural inspection only; no live reputation lookup performed.",
+        },
+      ],
+    },
+    company_findings: {
+      claimed_company: "Northwind Software",
+      verification_status: "plausible_domain_match",
+      checked_domains: ["careers.northwind.example"],
+      explanation: "Plausible domain match based on lexical comparison only.",
+    },
+    unknown_pattern_check: {
+      status: "in_distribution",
+      raw_word_count: 18,
+      in_vocab_features: 14,
+      tfidf_oov_rate: 0.22,
+      non_latin_ratio: 0.0,
+      notes: [],
+    },
+    explanation: "No major suspicious indicators were detected.",
+    recommended_user_actions: ["Verify independently via the official company website."],
+    uncertainty_notes: ["Offline analysis only."],
+    ...overrides,
+  };
+}
+
+describe("checkHealth", () => {
+  it("parses operational HTTP 200 health response", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(makeHealth(), 200));
+    const res = await checkHealth({ fetchImpl: fetchMock, baseUrl: "" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/health",
+      expect.objectContaining({ method: "GET" }),
+    );
+    expect(res.ok).toBe(true);
+    expect(res.httpStatus).toBe(200);
+    expect(res.health.status).toBe("ok");
+  });
+
+  it("parses degraded HTTP 200 health response", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        jsonResponse(
+          makeHealth({ status: "degraded", analysis_mode: "degraded", ml_models_ready: false }),
+          200,
+        ),
+      );
+    const res = await checkHealth({ fetchImpl: fetchMock });
+    expect(res.ok).toBe(true);
+    expect(res.health.status).toBe("degraded");
+    expect(res.health.ml_models_ready).toBe(false);
+  });
+
+  it("parses valid HealthResponse JSON returned with HTTP 503", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse(
+        makeHealth({
+          status: "unavailable",
+          pipeline_ready: false,
+          analysis_mode: "unavailable",
+          startup_status: "registry_load_failed",
+          ml_models_ready: false,
+        }),
+        503,
+      ),
+    );
+    const res = await checkHealth({ fetchImpl: fetchMock });
+    expect(res.ok).toBe(false);
+    expect(res.httpStatus).toBe(503);
+    expect(res.health.startup_status).toBe("registry_load_failed");
+    expect(res.health.pipeline_ready).toBe(false);
+  });
+
+  it("rejects malformed JSON, invalid schema, and unexpected statuses", async () => {
+    const badJson = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response("{not-json", { status: 200 }));
+    await expect(checkHealth({ fetchImpl: badJson })).rejects.toMatchObject({
+      kind: "invalid_response",
+      status: 200,
+    });
+
+    const badSchema = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse({ status: "weird" }, 503));
+    await expect(checkHealth({ fetchImpl: badSchema })).rejects.toMatchObject({
+      kind: "invalid_response",
+      status: 503,
+    });
+
+    const badStatus = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({}, 502));
+    await expect(checkHealth({ fetchImpl: badStatus })).rejects.toMatchObject({
+      kind: "http_error",
+      status: 502,
+    });
+  });
+
+  it("maps network failures and timeouts cleanly", async () => {
+    const netFail = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(checkHealth({ fetchImpl: netFail })).rejects.toMatchObject({
+      kind: "network_error",
+      status: null,
+    });
+
+    const hang = vi.fn<typeof fetch>().mockImplementation(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+    await expect(checkHealth({ fetchImpl: hang, timeoutMs: 10 })).rejects.toMatchObject({
+      kind: "timeout",
+      status: null,
+    });
+  });
+});
+
+describe("analyzeOffer", () => {
+  it("posts only the four permitted keys and returns typed response", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(makeAnalysis(), 200));
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const secretMessage = "Hiring Python developer. SecretToken_XYZ123";
+    const result = await analyzeOffer(
+      {
+        raw_message: secretMessage,
+        claimed_company: "  Northwind Software  ",
+        sender_email: "  ",
+        application_url: "https://careers.northwind.example/jobs/1",
+        ...({ reference_domains: ["evil.example"] } as Record<string, unknown>),
+      },
+      { fetchImpl: fetchMock, baseUrl: "" },
+    );
+
+    expect(result.risk_level).toBe("Low");
+    expect(result.ml_result.logreg_balanced?.score_type).toBe("predict_proba");
+    expect(result.ml_result.linear_svc_balanced?.score_type).toBe("decision_function");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/v1/analyze");
+    expect(init?.method).toBe("POST");
+    const sentBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    expect(Object.keys(sentBody).sort()).toEqual([
+      "application_url",
+      "claimed_company",
+      "raw_message",
+      "sender_email",
+    ]);
+    expect("reference_domains" in sentBody).toBe(false);
+    expect(sentBody.sender_email).toBeNull();
+    expect(sentBody.claimed_company).toBe("Northwind Software");
+    expect(logSpy).not.toHaveBeenCalled();
+    logSpy.mockRestore();
+  });
+
+  it("accepts partial and unavailable ML results with nullable fields", async () => {
+    const partial = makeAnalysis({
+      ml_result: {
+        status: "partial",
+        logreg_balanced: {
+          score_type: "predict_proba",
+          probability_suspicious: 0.4,
+          default_threshold: 0.5,
+          flagged: false,
+          heuristic_contribution: 0.5,
+        },
+        linear_svc_balanced: null,
+        model_agreement: null,
+        top_terms_filtered: [],
+        notes: ["LinearSVC unavailable."],
+      },
+      company_findings: {
+        claimed_company: null,
+        verification_status: "unknown",
+        checked_domains: [],
+        explanation: "Unknown.",
+      },
+    });
+    const fetchPartial = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(partial, 200));
+    const resPartial = await analyzeOffer(
+      { raw_message: "Internship opening." },
+      { fetchImpl: fetchPartial },
+    );
+    expect(resPartial.ml_result.status).toBe("partial");
+    expect(resPartial.ml_result.linear_svc_balanced).toBeNull();
+    expect(resPartial.company_findings.claimed_company).toBeNull();
+
+    const unavailable = makeAnalysis({
+      ml_result: {
+        status: "unavailable",
+        logreg_balanced: null,
+        linear_svc_balanced: null,
+        model_agreement: null,
+        top_terms_filtered: [],
+        notes: ["ML predictor unavailable."],
+      },
+    });
+    const fetchUnavail = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(unavailable, 200));
+    const resUnavail = await analyzeOffer(
+      { raw_message: "Internship opening." },
+      { fetchImpl: fetchUnavail },
+    );
+    expect(resUnavail.ml_result.status).toBe("unavailable");
+    expect(resUnavail.ml_result.logreg_balanced).toBeNull();
+  });
+
+  it("rejects malformed 200 JSON and swapped score_type", async () => {
+    const badJson = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response("<html>error</html>", { status: 200 }));
+    await expect(
+      analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: badJson }),
+    ).rejects.toMatchObject({ kind: "invalid_response", status: 200 });
+
+    const swapped = makeAnalysis();
+    swapped.ml_result.logreg_balanced = {
+      ...swapped.ml_result.logreg_balanced!,
+      score_type: "decision_function" as "predict_proba",
+    };
+    const fetchSwapped = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(swapped, 200));
+    await expect(
+      analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: fetchSwapped }),
+    ).rejects.toMatchObject({ kind: "invalid_response", status: 200 });
+  });
+
+  it("maps HTTP 413, 415, 422, 500, and 503 distinctly without leaking secrets", async () => {
+    const cases: Array<{
+      status: number;
+      body: unknown;
+      expectedKind: ApiClientError["kind"];
+      forbiddenText?: string;
+    }> = [
+      {
+        status: 413,
+        body: { detail: "Request body exceeds maximum allowed size of 262144 bytes." },
+        expectedKind: "payload_too_large",
+      },
+      {
+        status: 415,
+        body: { detail: "Unsupported content type. Expected application/json." },
+        expectedKind: "unsupported_media_type",
+      },
+      {
+        status: 422,
+        body: {
+          detail: {
+            message: "Request validation failed.",
+            errors: [
+              { loc: ["<unexpected_field>"], type: "extra_forbidden", msg: "Extra inputs are not permitted" },
+            ],
+            truncated: true,
+            omitted_count: 10,
+          },
+        },
+        expectedKind: "validation_error",
+      },
+      {
+        status: 500,
+        body: { detail: "Internal trace with PRIVATE_PATH_SECRET" },
+        expectedKind: "server_error",
+        forbiddenText: "PRIVATE_PATH_SECRET",
+      },
+      {
+        status: 503,
+        body: { detail: "Detection pipeline is unavailable." },
+        expectedKind: "service_unavailable",
+      },
+    ];
+
+    for (const testCase of cases) {
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(jsonResponse(testCase.body, testCase.status));
+      let caught: unknown;
+      try {
+        await analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: fetchMock });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(ApiClientError);
+      const apiErr = caught as ApiClientError;
+      expect(apiErr.kind).toBe(testCase.expectedKind);
+      expect(apiErr.status).toBe(testCase.status);
+      if (testCase.forbiddenText) {
+        expect(apiErr.message).not.toContain(testCase.forbiddenText);
+      }
+      if (testCase.status === 422) {
+        expect(apiErr.validationDetail?.truncated).toBe(true);
+        expect(apiErr.validationDetail?.omitted_count).toBe(10);
+      }
+    }
+  });
+
+  it("handles client validation failure, network failure, and timeout safely", async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    await expect(
+      analyzeOffer({ raw_message: "   " }, { fetchImpl: fetchMock }),
+    ).rejects.toMatchObject({ kind: "validation_error", status: null });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const secret = "MY_OTP_CODE_987654";
+    const netFail = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Connection refused"));
+    try {
+      await analyzeOffer({ raw_message: `Message with ${secret}` }, { fetchImpl: netFail });
+      expect.unreachable("Should have thrown");
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiClientError);
+      expect((err as ApiClientError).kind).toBe("network_error");
+      expect((err as ApiClientError).message).not.toContain(secret);
+    }
+
+    const hang = vi.fn<typeof fetch>().mockImplementation(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+    await expect(
+      analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: hang, timeoutMs: 10 }),
+    ).rejects.toMatchObject({ kind: "timeout", status: null });
+  });
+});
