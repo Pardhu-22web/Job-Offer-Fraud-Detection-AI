@@ -384,4 +384,47 @@ describe("analyzeOffer", () => {
       analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: hang, timeoutMs: 10 }),
     ).rejects.toMatchObject({ kind: "timeout", status: null });
   });
+
+  it("supports external AbortSignal cancellation distinct from timeout and cleans up listeners", async () => {
+    // Already-aborted signal fails immediately without calling fetch
+    const alreadyAborted = new AbortController();
+    alreadyAborted.abort();
+    const unusedFetch = vi.fn<typeof fetch>();
+    await expect(
+      analyzeOffer(
+        { raw_message: "Valid offer." },
+        { fetchImpl: unusedFetch, signal: alreadyAborted.signal },
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(unusedFetch).not.toHaveBeenCalled();
+
+    // Mid-flight caller abort throws AbortError (NOT ApiClientError timeout) and cleans up listener
+    const controller = new AbortController();
+    const removeSpy = vi.spyOn(controller.signal, "removeEventListener");
+    const hang = vi.fn<typeof fetch>().mockImplementation(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+
+    const promise = analyzeOffer(
+      { raw_message: "Valid offer." },
+      { fetchImpl: hang, timeoutMs: 5_000, signal: controller.signal },
+    );
+    controller.abort();
+
+    let caught: unknown;
+    try {
+      await promise;
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).not.toBeInstanceOf(ApiClientError);
+    expect((caught as { name?: string }).name).toBe("AbortError");
+    expect(removeSpy).toHaveBeenCalledWith("abort", expect.any(Function));
+    removeSpy.mockRestore();
+  });
 });

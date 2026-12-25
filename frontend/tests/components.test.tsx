@@ -1,6 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
+import { ErrorBanner } from "../src/components/ErrorBanner";
+import { ServiceStatusBanner } from "../src/components/ServiceStatusBanner";
+import { DEMO_PRESETS } from "../src/data/demoPresets";
+import { useOfferAnalysis } from "../src/hooks/useOfferAnalysis";
+import { ApiClientError } from "../src/lib/apiClient";
 import type { AnalyzeResponse, HealthResponse } from "../src/types/api";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -194,6 +199,9 @@ describe("Phase 9.3 UI & hooks", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /fictional: upfront-fee offer/i }));
+    expect((screen.getByLabelText(/claimed company/i) as HTMLInputElement).value).toBe(
+      "Example FastTrack Careers",
+    );
     expect((screen.getByLabelText(/offer message/i) as HTMLTextAreaElement).value).toMatch(
       /registration fee/i,
     );
@@ -324,5 +332,170 @@ describe("Phase 9.3 UI & hooks", () => {
     fireEvent.click(screen.getByRole("button", { name: /analyze offer/i }));
     expect(await screen.findByText(/backend analysis error \(http 500\)/i)).toBeInTheDocument();
     expect(screen.queryByText(/INTERNAL_SECRET_TRACE/)).not.toBeInTheDocument();
+  });
+
+  it("aborts active request on clear, applyPreset, and unmount without showing errors", async () => {
+    const signals: AbortSignal[] = [];
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation((url, init) => {
+      if (String(url).includes("/health")) {
+        return Promise.resolve(jsonResponse(makeHealth(), 200));
+      }
+      if (init?.signal) {
+        signals.push(init.signal);
+      }
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("Aborted", "AbortError"));
+        });
+      });
+    });
+
+    // 1. UI clear() and unmount abort in-flight requests cleanly with zero error banners
+    const { unmount } = render(<App fetchImpl={fetchMock} />);
+    await waitFor(() => expect(screen.getByText(/service operational/i)).toBeInTheDocument());
+
+    fireEvent.change(screen.getByLabelText(/offer message/i), {
+      target: { value: "Pending offer message." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /analyze offer/i }));
+    expect(await screen.findByText(/analyzing…/i)).toBeInTheDocument();
+    expect(signals[0].aborted).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: /^clear$/i }));
+    expect(signals[0].aborted).toBe(true);
+    await Promise.resolve();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/risk assessment summary/i)).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/offer message/i), {
+      target: { value: "Third pending offer." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /analyze offer/i }));
+    expect(await screen.findByText(/analyzing…/i)).toBeInTheDocument();
+    expect(signals[1].aborted).toBe(false);
+    unmount();
+    expect(signals[1].aborted).toBe(true);
+
+    // 2. applyPreset() hook aborts active request and resets an existing result
+    const hookSignals: AbortSignal[] = [];
+    let callCount = 0;
+    const hookFetch = vi.fn<typeof fetch>().mockImplementation((_url, init) => {
+      callCount += 1;
+      if (init?.signal) {
+        hookSignals.push(init.signal);
+      }
+      if (callCount === 1) {
+        return Promise.resolve(jsonResponse(makeAnalysis(), 200));
+      }
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("Aborted", "AbortError"));
+        });
+      });
+    });
+
+    const { result } = renderHook(() => useOfferAnalysis({ fetchImpl: hookFetch }));
+    act(() => {
+      result.current.setField("raw_message", "Initial offer text.");
+    });
+    await act(async () => {
+      await result.current.submit();
+    });
+    expect(result.current.result).not.toBeNull();
+
+    // applyPreset clears existing result
+    act(() => {
+      result.current.applyPreset(DEMO_PRESETS[0]);
+    });
+    expect(result.current.result).toBeNull();
+    expect(result.current.values.claimed_company).toBe("Northwind Software");
+
+    // Start pending submit then switch preset -> aborts signal, no apiError
+    act(() => {
+      void result.current.submit();
+    });
+    expect(result.current.isSubmitting).toBe(true);
+    expect(hookSignals[1].aborted).toBe(false);
+
+    act(() => {
+      result.current.applyPreset(DEMO_PRESETS[2]);
+    });
+    expect(hookSignals[1].aborted).toBe(true);
+    expect(result.current.isSubmitting).toBe(false);
+    expect(result.current.apiError).toBeNull();
+    expect(result.current.values.raw_message).toBe("Hiring urgently. DM for details.");
+  });
+
+  it("shows near-byte-limit warning and body_size validation error for expanded JSON payloads", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(makeHealth(), 200));
+    render(<App fetchImpl={fetchMock} />);
+    await waitFor(() => expect(screen.getByText(/service operational/i)).toBeInTheDocument());
+
+    // Control char \u0001 serializes to "\\u0001" (6 UTF-8 bytes) in JSON while staying 1 code point.
+    fireEvent.change(screen.getByLabelText(/offer message/i), {
+      target: { value: "\u0001".repeat(40_000) },
+    });
+    expect(screen.getByText(/payload size:/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/offer message/i), {
+      target: { value: "\u0001".repeat(45_000) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /analyze offer/i }));
+    expect(await screen.findByText(/exceeds the 262,144-byte limit/i)).toBeInTheDocument();
+  });
+
+  it("disables Retry check button while ServiceStatusBanner is checking", () => {
+    const { rerender } = render(
+      <ServiceStatusBanner
+        mode="degraded"
+        health={makeHealth({ status: "degraded", analysis_mode: "degraded", ml_models_ready: false })}
+        errorMessage={null}
+        isChecking={true}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /checking…/i })).toBeDisabled();
+
+    rerender(
+      <ServiceStatusBanner
+        mode="unavailable"
+        health={makeHealth({ status: "unavailable", pipeline_ready: false, analysis_mode: "unavailable" })}
+        errorMessage={null}
+        isChecking={true}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /checking…/i })).toBeDisabled();
+  });
+
+  it("renders ErrorBanner copy for 415, 503, timeout, network_error, and invalid_response", () => {
+    const cases: Array<{ err: ApiClientError; expected: RegExp }> = [
+      {
+        err: new ApiClientError("unsupported_media_type", "bad ct", { status: 415 }),
+        expected: /unsupported request format \(http 415\)/i,
+      },
+      {
+        err: new ApiClientError("service_unavailable", "down", { status: 503 }),
+        expected: /detection service unavailable \(http 503\)/i,
+      },
+      {
+        err: new ApiClientError("timeout", "timed out"),
+        expected: /request timed out/i,
+      },
+      {
+        err: new ApiClientError("network_error", "offline"),
+        expected: /connection error/i,
+      },
+      {
+        err: new ApiClientError("invalid_response", "bad json", { status: 200 }),
+        expected: /unexpected backend response/i,
+      },
+    ];
+
+    for (const tc of cases) {
+      const { unmount } = render(<ErrorBanner error={tc.err} onDismiss={vi.fn()} />);
+      expect(screen.getByText(tc.expected)).toBeInTheDocument();
+      unmount();
+    }
   });
 });

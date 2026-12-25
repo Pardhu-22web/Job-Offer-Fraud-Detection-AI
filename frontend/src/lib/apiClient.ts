@@ -46,6 +46,7 @@ export interface RequestOptions {
   baseUrl?: string | null;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
 }
 
 export interface AnalyzeOptions extends RequestOptions {
@@ -403,17 +404,37 @@ async function fetchWithTimeout(
   init: RequestInit,
   timeoutMs: number,
   fetchImpl: typeof fetch,
+  externalSignal?: AbortSignal,
 ): Promise<Response> {
+  if (externalSignal?.aborted) {
+    throw new DOMException("The request was cancelled.", "AbortError");
+  }
+
   const controller = new AbortController();
-  const timerId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timerId = globalThis.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const handleExternalAbort = () => {
+    controller.abort();
+  };
+  if (externalSignal) {
+    externalSignal.addEventListener("abort", handleExternalAbort, { once: true });
+  }
+
   try {
     return await fetchImpl(url, { ...init, signal: controller.signal });
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw new ApiClientError("timeout", "The request timed out. Please try again.");
-    }
-    if (typeof err === "object" && err !== null && "name" in err && err.name === "AbortError") {
-      throw new ApiClientError("timeout", "The request timed out. Please try again.");
+    const isAbort =
+      (err instanceof DOMException && err.name === "AbortError") ||
+      (typeof err === "object" && err !== null && "name" in err && err.name === "AbortError");
+    if (isAbort) {
+      if (timedOut) {
+        throw new ApiClientError("timeout", "The request timed out. Please try again.");
+      }
+      throw new DOMException("The request was cancelled.", "AbortError");
     }
     throw new ApiClientError(
       "network_error",
@@ -421,6 +442,9 @@ async function fetchWithTimeout(
     );
   } finally {
     globalThis.clearTimeout(timerId);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", handleExternalAbort);
+    }
   }
 }
 
@@ -441,6 +465,7 @@ export async function checkHealth(options?: RequestOptions): Promise<HealthCheck
     },
     timeoutMs,
     fetchImpl,
+    options?.signal,
   );
 
   if (response.status === 200 || response.status === 503) {
@@ -504,6 +529,7 @@ export async function analyzeOffer(
     },
     timeoutMs,
     fetchImpl,
+    options?.signal,
   );
 
   if (response.status === 200) {

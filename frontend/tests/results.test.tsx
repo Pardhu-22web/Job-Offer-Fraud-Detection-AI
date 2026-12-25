@@ -424,4 +424,58 @@ describe("Phase 9.4 Explainable Results Dashboard", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("renders URLFindingsCard none_found and unverified_external_link states safely", () => {
+    const { container, rerender } = render(
+      <URLFindingsCard
+        urlFindings={{
+          urls_found_count: 0,
+          email_domains_found: [],
+          overall_status: "none_found",
+          items: [],
+        }}
+      />,
+    );
+    expect(screen.getByText("No URLs found")).toBeInTheDocument();
+    expect(screen.getByText(/no url items were extracted/i)).toBeInTheDocument();
+
+    rerender(
+      <URLFindingsCard
+        urlFindings={{
+          urls_found_count: 1,
+          email_domains_found: [],
+          overall_status: "no_suspicious_indicators",
+          items: [
+            {
+              domain: "external-portal.example",
+              scheme: "https",
+              status: "unverified_external_link",
+              flags: [],
+              note: "External domain could not be verified offline.",
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("Unverified external link")).toBeInTheDocument();
+    expect(container.querySelectorAll("a").length).toBe(0);
+  });
+
+  it("omits optional MLDetailsPanel sections when top_terms_filtered and notes are empty", () => {
+    render(
+      <MLDetailsPanel
+        mlResult={{
+          status: "ok",
+          logreg_balanced: makeResult().ml_result.logreg_balanced,
+          linear_svc_balanced: makeResult().ml_result.linear_svc_balanced,
+          model_agreement: "both_clear",
+          top_terms_filtered: [],
+          notes: [],
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByText(/technical ml model details/i));
+    expect(screen.queryByText(/filtered term contributions/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^model notes$/i)).not.toBeInTheDocument();
+  });
 });

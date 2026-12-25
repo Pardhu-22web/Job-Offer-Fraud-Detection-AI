@@ -38,7 +38,7 @@ export const DEMO_PRESETS: readonly DemoPreset[] = [
         "Congratulations! You are guaranteed direct selection for a remote internship paying $5,000 per week " +
         "with no interview required. Pay a refundable $50 registration fee immediately via transfer and send " +
         "your 6-digit OTP verification code on WhatsApp within 2 hours to confirm your seat.",
-      claimed_company: "Example FastTrack Careers (Fictional)",
+      claimed_company: "Example FastTrack Careers",
       sender_email: "onboarding@fasttrack-alerts.example",
       application_url: "http://pay-confirm.example/register",
     },

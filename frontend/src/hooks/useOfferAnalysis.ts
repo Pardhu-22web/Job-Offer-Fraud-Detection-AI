@@ -48,6 +48,7 @@ export function useOfferAnalysis(options?: {
   const mountedRef = useRef(true);
   const submittingRef = useRef(false);
   const requestIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const [values, setValues] = useState<OfferFormValues>(EMPTY_VALUES);
   const [fieldErrors, setFieldErrors] = useState<AnalyzeFieldErrors>({});
@@ -55,13 +56,21 @@ export function useOfferAnalysis(options?: {
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const abortActiveRequest = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       requestIdRef.current += 1;
+      abortActiveRequest();
     };
-  }, []);
+  }, [abortActiveRequest]);
 
   const setField = useCallback((field: keyof OfferFormValues, value: string) => {
     setValues((prev) => ({ ...prev, [field]: value }));
@@ -76,17 +85,22 @@ export function useOfferAnalysis(options?: {
     });
   }, []);
 
-  const applyPreset = useCallback((preset: DemoPreset) => {
-    requestIdRef.current += 1;
-    submittingRef.current = false;
-    setValues({ ...preset.values });
-    setFieldErrors({});
-    setApiError(null);
-    setResult(null);
-    setIsSubmitting(false);
-  }, []);
+  const applyPreset = useCallback(
+    (preset: DemoPreset) => {
+      abortActiveRequest();
+      requestIdRef.current += 1;
+      submittingRef.current = false;
+      setValues({ ...preset.values });
+      setFieldErrors({});
+      setApiError(null);
+      setResult(null);
+      setIsSubmitting(false);
+    },
+    [abortActiveRequest],
+  );
 
   const clear = useCallback(() => {
+    abortActiveRequest();
     requestIdRef.current += 1;
     submittingRef.current = false;
     setValues(EMPTY_VALUES);
@@ -94,7 +108,7 @@ export function useOfferAnalysis(options?: {
     setApiError(null);
     setResult(null);
     setIsSubmitting(false);
-  }, []);
+  }, [abortActiveRequest]);
 
   const dismissError = useCallback(() => {
     setApiError(null);
@@ -114,19 +128,26 @@ export function useOfferAnalysis(options?: {
 
     submittingRef.current = true;
     const reqId = ++requestIdRef.current;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setFieldErrors({});
     setApiError(null);
     setResult(null);
     setIsSubmitting(true);
 
     try {
-      const response = await analyzeOffer(values, { baseUrl, fetchImpl, timeoutMs });
-      if (!mountedRef.current || reqId !== requestIdRef.current) {
+      const response = await analyzeOffer(values, {
+        baseUrl,
+        fetchImpl,
+        timeoutMs,
+        signal: controller.signal,
+      });
+      if (!mountedRef.current || reqId !== requestIdRef.current || controller.signal.aborted) {
         return;
       }
       setResult(response);
     } catch (err) {
-      if (!mountedRef.current || reqId !== requestIdRef.current) {
+      if (!mountedRef.current || reqId !== requestIdRef.current || controller.signal.aborted) {
         return;
       }
       const normalized =
@@ -135,6 +156,9 @@ export function useOfferAnalysis(options?: {
           : new ApiClientError("network_error", "Unable to complete analysis. Please try again.");
       setApiError(normalized);
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       if (mountedRef.current && reqId === requestIdRef.current) {
         submittingRef.current = false;
         setIsSubmitting(false);

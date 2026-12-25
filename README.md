@@ -4,7 +4,7 @@ An end-to-end, explainable Machine Learning & NLP portfolio project designed to 
 
 > **Important Disclaimer:** Predictions from this system are **risk assessments, not guarantees**. An ML model can never prove that an offer is definitively genuine or fraudulent. Outputs will use calibrated risk framing such as **Suspicious**, **Legitimate-looking**, and **Needs further verification**.
 
-> **Current Status:** **Phases 1–7 (Data, EDA, Normalization, Baselines, Error Analysis, Controlled Experiments, Hybrid Detection Pipeline)** and **Phase 8.1–8.5 (FastAPI Backend Setup, Schemas, Endpoints, and Local Uvicorn Runtime Launcher)** are complete. Frontend development (Phase 9) has not started yet.
+> **Current Status:** **Phases 1–7 (ML & Hybrid Detection Pipeline)**, **Phase 8 (FastAPI Backend)**, and **Phase 9 (React + TypeScript + Vite Frontend Implementation)** are complete. Live real-browser visual/responsive QA remains outstanding (blocked in this environment by Chrome DevTools remote-debugging setup).
 
 ---
 
@@ -28,8 +28,7 @@ Initial baseline scope (text-only binary classification on EMSCAD):
 Verified in `.venv` (**Python 3.14.2**, pinned in `requirements.txt`):
 - **ML & Data:** Pandas (`3.1.2`), NumPy (`2.5.5`), Scikit-learn (`1.10.0`), Joblib (`1.6.0`), Matplotlib (`3.11.2`), Seaborn (`0.13.2`)
 - **Backend API (Phase 8):** FastAPI (`0.168.4`), Uvicorn (`0.58.0`), Pydantic (`2.14.4`), Starlette (`1.11.2`), HTTPX (`0.29.0`)
-
-Planned for later phases (not implemented yet): React + Vite + Tailwind CSS (Phase 9).
+- **Frontend (Phase 9):** React (`19.x`), TypeScript, Vite (`8.x`), Tailwind CSS (`4.x`), Vitest + React Testing Library (Node.js `24.15.0`, npm `11.12.1`)
 
 ---
 
@@ -54,14 +53,17 @@ job-offer-fraud-detection/
 │   ├── evaluation/              # Phase 5.2 & 6.1: metrics & validation error analysis
 │   ├── inference/               # Phase 7: ML, rules, URL, company, OOD, risk & pipeline
 │   └── api/                     # Phase 8: FastAPI config, registry, schemas, app, routes & main
-├── tests/                       # 18 unittest modules covering Phases 3–8
-├── .env.example                 # Environment variable template (not auto-loaded; no secrets)
-├── .gitignore                   # Excludes venv, datasets, models, secrets, temp files
+├── tests/                       # 18 Python unittest modules covering Phases 3–8
+├── frontend/                    # Phase 9: React + TypeScript + Vite + Tailwind SPA
+│   ├── src/                     # Components, hooks, typed API client, validation, demo presets
+│   ├── tests/                   # 5 Vitest + React Testing Library test modules
+│   ├── .env.example             # Optional VITE_API_BASE_URL override template
+│   └── vite.config.ts           # Port 5173 + `/api` proxy to http://127.0.0.1:8000
+├── .env.example                 # Backend environment variable template (not auto-loaded; no secrets)
+├── .gitignore                   # Excludes venv, node_modules, dist, datasets, models, secrets
 ├── requirements.txt             # Pinned Python ML & FastAPI dependencies
 └── README.md                    # Documentation & dataset provenance
 ```
-
-*(Note: Frontend code will be added when Phase 9 begins.)*
 
 ---
 
@@ -234,6 +236,45 @@ Invoke-RestMethod `
 
 ---
 
+## Frontend (Phase 9 — Local Runtime)
+
+The frontend is a responsive React + TypeScript + Vite single-page app inside `frontend/` with strict in-memory state (no browser storage or analytics).
+
+### Prerequisites
+
+- Node.js `v24.15.0` and npm `11.12.1` (verified project environment)
+- Backend API running on `http://127.0.0.1:8000` (optional for running mocked frontend tests)
+
+### Setup, Run, Test & Build (Windows PowerShell)
+
+```powershell
+cd C:\Users\gpart\.gemini\antigravity\scratch\job-offer-fraud-detection\frontend
+
+# Install dependencies
+npm install
+
+# Start Vite dev server (http://localhost:5173, proxies /api -> http://127.0.0.1:8000)
+npm run dev
+
+# Run TypeScript check, Vitest unit/component tests, and production build
+npm run typecheck
+npm test
+npm run build
+```
+
+### API Base URL & Vite Proxy Configuration
+
+- By default, requests use relative `/api/v1/...` paths so the Vite dev server (`frontend/vite.config.ts`) proxies them to `http://127.0.0.1:8000` without CORS issues.
+- For non-proxy builds or direct cross-origin requests, set optional `VITE_API_BASE_URL` (documented in `frontend/.env.example`, e.g., `http://127.0.0.1:8000`) and ensure the backend's `CORS_ALLOWED_ORIGINS` matches your frontend origin.
+- **Oversized-request proxy note:** Direct Uvicorn requests exceeding `MAX_REQUEST_BODY_BYTES` (`262,144` bytes) return HTTP `413` JSON cleanly. When raw non-UI clients send oversized bodies through Vite's Node `http-proxy`, an early backend `413` response can close the proxied connection before forwarding the JSON body. The frontend UI prevents this in normal use by validating UTF-8 payload byte length client-side before calling `fetch()`.
+
+### Current Verification Status
+
+- Automated TypeScript, Vitest/RTL, and production build checks pass.
+- **Outstanding:** Real-browser visual, responsive (`1280×800`, `768×1024`, `375×812`), and live keyboard/screen-reader QA were blocked in this environment because Chrome DevTools remote debugging (`DevToolsActivePort`) was unavailable.
+
+---
+
 ## Development Roadmap
 
 - [x] **Phase 1:** Environment and project setup (including baseline dataset prep & Git init)
@@ -244,7 +285,7 @@ Invoke-RestMethod `
 - [x] **Phase 6:** Evaluation, error analysis, and threshold tuning
 - [x] **Phase 7:** Hybrid prediction system with interpretable indicators
 - [x] **Phase 8 (8.1–8.5):** Backend development (FastAPI config, registry, schemas, endpoints, and local Uvicorn launcher)
-- [ ] **Phase 9:** Frontend development (React + Vite + Tailwind CSS)
+- [x] **Phase 9 (9.1–9.10):** Frontend development (React + TypeScript + Vite + Tailwind CSS; *real-browser visual QA pending*)
 - [ ] **Phase 10:** Full application integration
 - [ ] **Phase 11:** Advanced capabilities (PDF/OCR, URL/domain checks, new datasets)
 - [ ] **Phase 12:** Testing, documentation, and deployment
