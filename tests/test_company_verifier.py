@@ -242,6 +242,86 @@ class TestCompanyVerifier(unittest.TestCase):
                 imported.add(node.module)
         self.assertEqual(imported & forbidden, set())
 
+    def test_structured_authenticity_status_and_domain_provenance(self) -> None:
+        # 1. Trusted reference match with merged sender + body source provenance
+        r_verified = verify_company_identity(
+            claimed_company="Acme Corp",
+            sender_email="careers@acme.com",
+            application_url="https://jobs.acme.com/apply/1",
+            body_domains=("acme.com",),
+            excluded_body_domains=("github.com", "bit.ly"),
+            reference_domains=("acme.com",),
+        )
+        self.assertEqual(r_verified.authenticity_status, "verified_trusted_reference")
+        self.assertTrue(r_verified.reference_source_trusted)
+        by_dom = {p.domain: p for p in r_verified.domain_provenance}
+        self.assertEqual(by_dom["acme.com"].sources, ("sender_email", "message_body"))
+        self.assertEqual(by_dom["acme.com"].category, "trusted_match")
+        self.assertEqual(by_dom["jobs.acme.com"].sources, ("application_url",))
+        self.assertEqual(by_dom["jobs.acme.com"].category, "trusted_match")
+        self.assertEqual(by_dom["github.com"].sources, ("message_body",))
+        self.assertEqual(by_dom["github.com"].category, "third_party_external")
+        self.assertEqual(by_dom["bit.ly"].category, "third_party_external")
+        # Excluded third-party hosts stay out of checked_domains
+        self.assertNotIn("github.com", r_verified.checked_domains)
+        self.assertNotIn("bit.ly", r_verified.checked_domains)
+
+        # 2. Trusted reference conflict vs unverified lexical mismatch
+        r_conflict = verify_company_identity(
+            claimed_company="Acme Corp",
+            sender_email="hr@acme.com",
+            application_url="https://evil.example/pay",
+            reference_domains=("acme.com",),
+        )
+        self.assertEqual(r_conflict.authenticity_status, "trusted_reference_conflict")
+        self.assertTrue(r_conflict.reference_source_trusted)
+        conflict_map = {p.domain: p for p in r_conflict.domain_provenance}
+        self.assertEqual(conflict_map["acme.com"].category, "trusted_match")
+        self.assertEqual(conflict_map["evil.example"].category, "conflict_trusted_reference")
+
+        r_lex_mismatch = verify_company_identity(
+            claimed_company="Acme Corp",
+            sender_email="hr@other.example",
+        )
+        self.assertEqual(r_lex_mismatch.authenticity_status, "unverified_lexical_mismatch")
+        self.assertFalse(r_lex_mismatch.reference_source_trusted)
+        self.assertEqual(r_lex_mismatch.domain_provenance[0].category, "unverified_mismatch")
+
+        # 3. Lexical match is NEVER marked trusted
+        r_lex_match = verify_company_identity(
+            claimed_company="Acme Corp",
+            sender_email="hr@acme.com",
+        )
+        self.assertEqual(r_lex_match.authenticity_status, "possible_lexical_match")
+        self.assertFalse(r_lex_match.reference_source_trusted)
+        self.assertEqual(r_lex_match.domain_provenance[0].category, "possible_lexical_match")
+
+        # 4. Free email provider, insufficient info, and not_checked
+        r_free = verify_company_identity(
+            claimed_company="Acme Corp",
+            sender_email="hr@outlook.in",
+        )
+        self.assertEqual(r_free.authenticity_status, "free_email_provider")
+        self.assertFalse(r_free.reference_source_trusted)
+        self.assertEqual(r_free.domain_provenance[0].category, "free_email")
+
+        r_no_dom = verify_company_identity(claimed_company="Acme Corp")
+        self.assertEqual(r_no_dom.authenticity_status, "insufficient_information")
+
+        r_non_latin = verify_company_identity(
+            claimed_company="ソニー株式会社",
+            sender_email="careers@sony.co.jp",
+        )
+        self.assertEqual(r_non_latin.authenticity_status, "insufficient_information")
+        self.assertEqual(r_non_latin.domain_provenance[0].category, "unassessed")
+
+        r_not_checked = verify_company_identity(
+            claimed_company=None,
+            sender_email="hr@acme.com",
+        )
+        self.assertEqual(r_not_checked.authenticity_status, "not_checked")
+        self.assertEqual(r_not_checked.domain_provenance[0].category, "unassessed")
+
 
 if __name__ == "__main__":
     unittest.main()

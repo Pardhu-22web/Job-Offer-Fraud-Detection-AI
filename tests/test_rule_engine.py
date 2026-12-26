@@ -448,6 +448,28 @@ class TestRuleEngineRedactionDedupAndSafety(unittest.TestCase):
             self.assertIsInstance(s, DetectedSignal)
             self.assertTrue(json.dumps(s.to_dict()))
 
+    def test_detailed_preserves_secondary_same_family_signals_without_changing_primary(self) -> None:
+        from src.inference.rule_engine import detect_fraud_signals_detailed
+
+        msg = (
+            "To complete onboarding, reply with your banking password: SecretPassword99 "
+            "and send your 6-digit OTP 482913 immediately."
+        )
+        primary, secondary = detect_fraud_signals_detailed(msg)
+        # Primary matches legacy detect_fraud_signals() verbatim (1 signal per family)
+        self.assertEqual(primary, detect_fraud_signals(msg))
+        self.assertEqual(len(primary), 1)
+        self.assertEqual(primary[0].family, "credential_theft")
+        self.assertEqual(primary[0].rule_id, "cred_otp_request")
+
+        # Secondary preserves the banking password match with redacted evidence
+        self.assertEqual(len(secondary), 1)
+        self.assertEqual(secondary[0].family, "credential_theft")
+        self.assertEqual(secondary[0].rule_id, "cred_password_pin_request")
+        payload = json.dumps([s.to_dict() for s in primary + secondary])
+        self.assertNotIn("SecretPassword99", payload)
+        self.assertNotIn("482913", payload)
+
 
 if __name__ == "__main__":
     unittest.main()

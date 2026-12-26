@@ -194,7 +194,7 @@ class TestHybridDetectionPipeline(unittest.TestCase):
 
         # Each component crashing in isolation leaves remaining components intact
         for target_patch, expected_marker in (
-            ("src.inference.pipeline.detect_fraud_signals", "rule_engine (RuntimeError)"),
+            ("src.inference.pipeline.detect_fraud_signals_detailed", "rule_engine (RuntimeError)"),
             ("src.inference.pipeline.analyze_urls", "url_analyzer (RuntimeError)"),
             ("src.inference.pipeline.verify_company_identity", "company_verifier (RuntimeError)"),
         ):
@@ -491,6 +491,42 @@ class TestHybridDetectionPipeline(unittest.TestCase):
         # All free refs stripped -> untrusted mismatch (G5=7, no bucket -> 57 Medium, NOT 60 High)
         self.assertEqual(res_reg_stripped.risk_score, 57)
         self.assertEqual(res_reg_stripped.risk_level, "Medium")
+
+    def test_phase10_2_structured_explainability_end_to_end(self) -> None:
+        pipe = HybridDetectionPipeline(
+            ml_predictor=_mock_ml(0.0, 0.0),
+            ood_detector=_synth_ood(),
+            trusted_reference_domains={"Northwind Software": ("northwind.example",)},
+        )
+        req = PredictionRequest(
+            raw_message=(
+                "Please reply with your banking password: SecretPw123 and share your 6-digit "
+                "OTP 482913 immediately. Review our repo at https://github.com/northwind."
+            ),
+            claimed_company="Northwind Software",
+            sender_email="careers@northwind.example",
+            application_url="https://jobs.northwind.example/role/1",
+        )
+        res = pipe.analyze(req)
+        self.assertEqual(res.risk_score, 45)
+        self.assertEqual(res.risk_level, "Medium")
+        self.assertEqual([s.rule_id for s in res.detected_signals], ["cred_otp_request"])
+        self.assertEqual(
+            [s.rule_id for s in res.additional_detected_signals],
+            ["cred_password_pin_request"],
+        )
+        self.assertEqual(res.company_findings.authenticity_status, "verified_trusted_reference")
+        self.assertTrue(res.company_findings.reference_source_trusted)
+        prov = {p.domain: p for p in res.company_findings.domain_provenance}
+        self.assertEqual(prov["northwind.example"].sources, ("sender_email",))
+        self.assertEqual(prov["jobs.northwind.example"].sources, ("application_url",))
+        self.assertEqual(prov["github.com"].sources, ("message_body",))
+        self.assertEqual(prov["github.com"].category, "third_party_external")
+        assert res.score_breakdown is not None
+        self.assertEqual(res.score_breakdown.final_score, 45)
+        payload = json.dumps(res.to_dict())
+        self.assertNotIn("SecretPw123", payload)
+        self.assertNotIn("482913", payload)
 
 
 if __name__ == "__main__":

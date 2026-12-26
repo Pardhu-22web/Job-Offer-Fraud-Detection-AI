@@ -57,6 +57,28 @@ export type CompanyVerificationStatus =
   | "free_email_for_company"
   | "unknown";
 
+export type AuthenticityDetailStatus =
+  | "verified_trusted_reference"
+  | "trusted_reference_conflict"
+  | "possible_lexical_match"
+  | "unverified_lexical_mismatch"
+  | "free_email_provider"
+  | "insufficient_information"
+  | "not_checked";
+
+export type DomainProvenanceSource = "sender_email" | "application_url" | "message_body";
+
+export type DomainProvenanceCategory =
+  | "trusted_match"
+  | "conflict_trusted_reference"
+  | "possible_lexical_match"
+  | "unverified_mismatch"
+  | "free_email"
+  | "third_party_external"
+  | "unassessed";
+
+export type ScoreGroupId = "G1" | "G2" | "G3" | "G4" | "G5" | "G6";
+
 export type PatternStatus =
   | "in_distribution"
   | "borderline_unfamiliar"
@@ -136,11 +158,39 @@ export interface URLFindingResponse {
   items: URLFindingItemResponse[];
 }
 
+export interface DomainProvenanceItemResponse {
+  domain: string;
+  sources: DomainProvenanceSource[];
+  category: DomainProvenanceCategory;
+}
+
+export interface ScoreGroupBreakdownResponse {
+  group_id: ScoreGroupId;
+  label: string;
+  points: number;
+  cap: number;
+  explanation: string;
+}
+
+export interface ScoreBreakdownResponse {
+  groups: ScoreGroupBreakdownResponse[];
+  raw_group_sum: number;
+  domain_overlap_adjustment: number;
+  raw_total_after_overlap: number;
+  policy_adjustment: number;
+  policy_adjustment_reason: string | null;
+  final_score: number;
+  note: string;
+}
+
 export interface CompanyFindingResponse {
   claimed_company: string | null;
   verification_status: CompanyVerificationStatus;
   checked_domains: string[];
   explanation: string;
+  authenticity_status?: AuthenticityDetailStatus | null;
+  reference_source_trusted?: boolean;
+  domain_provenance?: DomainProvenanceItemResponse[];
 }
 
 export interface UnknownPatternResultResponse {
@@ -158,6 +208,8 @@ export interface AnalyzeResponse {
   risk_score_note: string;
   ml_result: MLResultResponse;
   detected_signals: DetectedSignalResponse[];
+  additional_detected_signals?: DetectedSignalResponse[];
+  score_breakdown?: ScoreBreakdownResponse | null;
   url_findings: URLFindingResponse;
   company_findings: CompanyFindingResponse;
   unknown_pattern_check: UnknownPatternResultResponse;

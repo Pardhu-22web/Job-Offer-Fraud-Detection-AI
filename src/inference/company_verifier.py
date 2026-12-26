@@ -44,6 +44,9 @@ from src.inference.schemas import (
     MAX_REFERENCE_DOMAINS,
     MAX_SHORT_TEXT_CHARS,
     CompanyFinding,
+    DomainProvenanceCategory,
+    DomainProvenanceItem,
+    DomainProvenanceSource,
     redact_sensitive_text,
 )
 
@@ -260,36 +263,51 @@ def _validate_optional_str(value: object, name: str, max_chars: int) -> str | No
     return cleaned
 
 
-def _collect_checked_domains(
+def _collect_checked_domains_with_sources(
     sender_email: str | None,
     application_url: str | None,
     domains: Iterable[object],
-) -> tuple[list[str], bool]:
-    """Return deduplicated normalized domains and whether any invalid item was skipped."""
-    seen: set[str] = set()
-    out: list[str] = []
+    body_domains: Iterable[object],
+    excluded_body_domains: Iterable[object],
+) -> tuple[list[str], dict[str, list[DomainProvenanceSource]], list[str], bool]:
+    """
+    Return `(checked_domains, domain_sources_map, excluded_only_domains, had_unparseable)`.
+    Preserves exact source provenance (`sender_email`, `application_url`, `message_body`)
+    without placing third-party excluded body hosts into `checked_domains`.
+    """
+    seen_checked: set[str] = set()
+    checked_out: list[str] = []
+    sources_map: dict[str, list[DomainProvenanceSource]] = {}
+    excluded_only: list[str] = []
+    seen_excluded: set[str] = set()
     had_unparseable = False
 
-    def _add(raw_value: str) -> None:
+    def _record_source(domain: str, source: DomainProvenanceSource) -> None:
+        bucket = sources_map.setdefault(domain, [])
+        if source not in bucket:
+            bucket.append(source)
+
+    def _add_checked(raw_value: str, source: DomainProvenanceSource) -> None:
         nonlocal had_unparseable
-        if len(out) >= MAX_CHECKED_DOMAINS:
-            return
         norm = _normalize_domain(raw_value)
         if norm is None:
             had_unparseable = True
             return
-        if norm not in seen:
-            seen.add(norm)
-            out.append(norm)
+        if norm not in seen_checked:
+            if len(checked_out) >= MAX_CHECKED_DOMAINS:
+                return
+            seen_checked.add(norm)
+            checked_out.append(norm)
+        _record_source(norm, source)
 
     if sender_email is not None:
         if "@" not in sender_email:
             had_unparseable = True
         else:
-            _add(sender_email)
+            _add_checked(sender_email, "sender_email")
 
     if application_url is not None:
-        _add(application_url)
+        _add_checked(application_url, "application_url")
 
     for idx, item in enumerate(domains):
         if not isinstance(item, str):
@@ -297,9 +315,66 @@ def _collect_checked_domains(
         if len(item) > MAX_APPLICATION_URL_CHARS:
             raise ValueError(f"domains[{idx}] exceeds max length of {MAX_APPLICATION_URL_CHARS} characters.")
         if item.strip():
-            _add(item)
+            _add_checked(item, "message_body")
 
-    return out, had_unparseable
+    for idx, item in enumerate(body_domains):
+        if not isinstance(item, str):
+            raise ValueError(f"body_domains[{idx}] must be a string, got {type(item).__name__}.")
+        if len(item) > MAX_APPLICATION_URL_CHARS:
+            raise ValueError(
+                f"body_domains[{idx}] exceeds max length of {MAX_APPLICATION_URL_CHARS} characters."
+            )
+        if item.strip():
+            _add_checked(item, "message_body")
+
+    for idx, item in enumerate(excluded_body_domains):
+        if not isinstance(item, str):
+            raise ValueError(
+                f"excluded_body_domains[{idx}] must be a string, got {type(item).__name__}."
+            )
+        if len(item) > MAX_APPLICATION_URL_CHARS:
+            raise ValueError(
+                f"excluded_body_domains[{idx}] exceeds max length of {MAX_APPLICATION_URL_CHARS} characters."
+            )
+        if item.strip():
+            norm = _normalize_domain(item)
+            if norm is None:
+                continue
+            _record_source(norm, "message_body")
+            if norm not in seen_checked and norm not in seen_excluded:
+                if len(excluded_only) < MAX_CHECKED_DOMAINS:
+                    seen_excluded.add(norm)
+                    excluded_only.append(norm)
+
+    return checked_out, sources_map, excluded_only, had_unparseable
+
+
+def _build_provenance_items(
+    checked_domains: tuple[str, ...],
+    excluded_only_domains: list[str],
+    sources_map: dict[str, list[DomainProvenanceSource]],
+    category_map: dict[str, DomainProvenanceCategory],
+) -> tuple[DomainProvenanceItem, ...]:
+    items: list[DomainProvenanceItem] = []
+    for dom in checked_domains:
+        srcs = tuple(sources_map.get(dom, ["message_body"]))
+        items.append(
+            DomainProvenanceItem(
+                domain=dom,
+                sources=srcs,
+                category=category_map.get(dom, "unassessed"),
+            )
+        )
+    for dom in excluded_only_domains:
+        srcs = tuple(sources_map.get(dom, ["message_body"]))
+        items.append(
+            DomainProvenanceItem(
+                domain=dom,
+                sources=srcs,
+                category="third_party_external",
+            )
+        )
+    return tuple(items)
 
 
 def verify_company_identity(
@@ -308,6 +383,8 @@ def verify_company_identity(
     sender_email: str | None = None,
     application_url: str | None = None,
     domains: tuple[str, ...] | list[str] = (),
+    body_domains: tuple[str, ...] | list[str] = (),
+    excluded_body_domains: tuple[str, ...] | list[str] = (),
     reference_domains: tuple[str, ...] = (),
 ) -> CompanyFinding:
     """
@@ -328,6 +405,14 @@ def verify_company_identity(
 
     if not isinstance(domains, (tuple, list)):
         raise ValueError(f"domains must be a tuple or list of strings, got {type(domains).__name__}.")
+    if not isinstance(body_domains, (tuple, list)):
+        raise ValueError(
+            f"body_domains must be a tuple or list of strings, got {type(body_domains).__name__}."
+        )
+    if not isinstance(excluded_body_domains, (tuple, list)):
+        raise ValueError(
+            f"excluded_body_domains must be a tuple or list of strings, got {type(excluded_body_domains).__name__}."
+        )
     if not isinstance(reference_domains, (tuple, list)):
         raise ValueError(
             f"reference_domains must be a tuple or list of strings, got {type(reference_domains).__name__}."
@@ -353,7 +438,11 @@ def verify_company_identity(
             continue
         trusted_refs.add(norm_ref)
 
-    checked_list, had_unparseable = _collect_checked_domains(email, app_url, domains)
+    checked_list, sources_map, excluded_only, had_unparseable = (
+        _collect_checked_domains_with_sources(
+            email, app_url, domains, body_domains, excluded_body_domains
+        )
+    )
     checked_tuple = tuple(checked_list)
 
     if company is None:
@@ -361,6 +450,11 @@ def verify_company_identity(
             claimed_company=None,
             verification_status="unknown",
             checked_domains=checked_tuple,
+            authenticity_status="not_checked",
+            reference_source_trusted=False,
+            domain_provenance=_build_provenance_items(
+                checked_tuple, excluded_only, sources_map, {}
+            ),
             explanation=(
                 "Unverified: no claimed company name was provided to compare against domain evidence."
             ),
@@ -376,6 +470,11 @@ def verify_company_identity(
             claimed_company=company,
             verification_status="unknown",
             checked_domains=(),
+            authenticity_status="insufficient_information",
+            reference_source_trusted=bool(trusted_refs),
+            domain_provenance=_build_provenance_items(
+                (), excluded_only, sources_map, {}
+            ),
             explanation=(
                 f"Unverified: no valid email or website domains were available to compare "
                 f"against the claimed company identity.{note}"
@@ -385,6 +484,7 @@ def verify_company_identity(
     free_domains = [d for d in checked_tuple if _is_free_email_domain(d)]
     corporate_domains = [d for d in checked_tuple if not _is_free_email_domain(d)]
     trusted_frozen = frozenset(trusted_refs)
+    category_map: dict[str, DomainProvenanceCategory] = {d: "free_email" for d in free_domains}
 
     # Case 1: Explicitly supplied trusted (non-free) reference domains.
     if trusted_frozen:
@@ -393,6 +493,11 @@ def verify_company_identity(
                 claimed_company=company,
                 verification_status="free_email_for_company",
                 checked_domains=checked_tuple,
+                authenticity_status="free_email_provider",
+                reference_source_trusted=True,
+                domain_provenance=_build_provenance_items(
+                    checked_tuple, excluded_only, sources_map, category_map
+                ),
                 explanation=(
                     "Only free email provider domain(s) were observed rather than the supplied "
                     "trusted reference domain(s). A free email provider alone is not proof of "
@@ -402,6 +507,13 @@ def verify_company_identity(
 
         matched = [d for d in corporate_domains if _matches_trusted_reference(d, trusted_frozen)]
         unmatched = [d for d in corporate_domains if not _matches_trusted_reference(d, trusted_frozen)]
+        for dom in matched:
+            category_map[dom] = "trusted_match"
+        for dom in unmatched:
+            category_map[dom] = "conflict_trusted_reference"
+        provenance = _build_provenance_items(
+            checked_tuple, excluded_only, sources_map, category_map
+        )
 
         if not unmatched and matched:
             free_note = (
@@ -413,6 +525,9 @@ def verify_company_identity(
                 claimed_company=company,
                 verification_status="verified_domain_match",
                 checked_domains=checked_tuple,
+                authenticity_status="verified_trusted_reference",
+                reference_source_trusted=True,
+                domain_provenance=provenance,
                 explanation=(
                     "Verified against explicitly supplied trusted, non-free reference domain(s) via "
                     f"exact or subdomain match ({', '.join(matched)}). Offline check only; "
@@ -424,6 +539,9 @@ def verify_company_identity(
             claimed_company=company,
             verification_status="mismatched",
             checked_domains=checked_tuple,
+            authenticity_status="trusted_reference_conflict",
+            reference_source_trusted=True,
+            domain_provenance=provenance,
             explanation=(
                 "Mismatch: observed corporate domain(s) "
                 f"({', '.join(unmatched)}) do not match the explicitly supplied trusted "
@@ -445,6 +563,11 @@ def verify_company_identity(
             claimed_company=company,
             verification_status="free_email_for_company",
             checked_domains=checked_tuple,
+            authenticity_status="free_email_provider",
+            reference_source_trusted=False,
+            domain_provenance=_build_provenance_items(
+                checked_tuple, excluded_only, sources_map, category_map
+            ),
             explanation=(
                 "Unverified: only free email provider domain(s) were observed for the claimed "
                 "company. Free email alone is not proof of fraud, as small employers and "
@@ -458,6 +581,11 @@ def verify_company_identity(
             claimed_company=company,
             verification_status="unknown",
             checked_domains=checked_tuple,
+            authenticity_status="insufficient_information",
+            reference_source_trusted=False,
+            domain_provenance=_build_provenance_items(
+                checked_tuple, excluded_only, sources_map, category_map
+            ),
             explanation=(
                 "Unverified: the claimed company name contains no comparable non-generic "
                 "ASCII tokens, and no trusted reference domain was supplied. "
@@ -467,6 +595,13 @@ def verify_company_identity(
 
     plausible = [d for d in corporate_domains if _is_lexically_plausible(d, exact_slugs, acronyms)]
     unrelated = [d for d in corporate_domains if not _is_lexically_plausible(d, exact_slugs, acronyms)]
+    for dom in plausible:
+        category_map[dom] = "possible_lexical_match"
+    for dom in unrelated:
+        category_map[dom] = "unverified_mismatch"
+    provenance = _build_provenance_items(
+        checked_tuple, excluded_only, sources_map, category_map
+    )
 
     if not unrelated and plausible:
         free_note = (
@@ -478,6 +613,9 @@ def verify_company_identity(
             claimed_company=company,
             verification_status="plausible_domain_match",
             checked_domains=checked_tuple,
+            authenticity_status="possible_lexical_match",
+            reference_source_trusted=False,
+            domain_provenance=provenance,
             explanation=(
                 "Plausible match: domain naming appears lexically consistent with the claimed "
                 "company name, but is NOT independently verified because no trusted reference "
@@ -490,6 +628,9 @@ def verify_company_identity(
         claimed_company=company,
         verification_status="mismatched",
         checked_domains=checked_tuple,
+        authenticity_status="unverified_lexical_mismatch",
+        reference_source_trusted=False,
+        domain_provenance=provenance,
         explanation=(
             "Mismatch: corporate domain(s) "
             f"({', '.join(unrelated)}) do not appear lexically related to the claimed "

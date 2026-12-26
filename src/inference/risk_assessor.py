@@ -38,11 +38,14 @@ from typing import Iterable
 
 from src.inference.schemas import (
     DEFAULT_RISK_SCORE_NOTE,
+    DEFAULT_SCORE_BREAKDOWN_NOTE,
     CompanyFinding,
     DetectedSignal,
     MLResult,
     RiskAssessmentResult,
     RiskLevel,
+    ScoreBreakdown,
+    ScoreGroupBreakdown,
     UnknownPatternResult,
     URLFinding,
 )
@@ -256,6 +259,7 @@ def assess_risk(
     *,
     ml_result: MLResult,
     detected_signals: tuple[DetectedSignal, ...],
+    additional_detected_signals: tuple[DetectedSignal, ...] = (),
     url_findings: URLFinding,
     company_findings: CompanyFinding,
     unknown_pattern_check: UnknownPatternResult,
@@ -289,11 +293,32 @@ def assess_risk(
         isinstance(s, DetectedSignal) for s in detected_signals
     ):
         raise TypeError("detected_signals must be a tuple of DetectedSignal.")
+    if not isinstance(additional_detected_signals, tuple) or not all(
+        isinstance(s, DetectedSignal) for s in additional_detected_signals
+    ):
+        raise TypeError("additional_detected_signals must be a tuple of DetectedSignal.")
 
     best_by_family = _dedupe_signals_by_family(detected_signals)
     ordered_signals = tuple(
         sorted(
             best_by_family.values(),
+            key=lambda s: (-_SEVERITY_RANK[s.severity], s.family, s.rule_id),
+        )
+    )
+    primary_rule_keys = {(s.family, s.rule_id) for s in ordered_signals}
+    deduped_secondary: dict[tuple[str, str], DetectedSignal] = {}
+    for sig in additional_detected_signals:
+        key = (sig.family, sig.rule_id)
+        if key in primary_rule_keys:
+            continue
+        existing_sec = deduped_secondary.get(key)
+        if existing_sec is None or (
+            _SEVERITY_RANK[sig.severity] > _SEVERITY_RANK[existing_sec.severity]
+        ):
+            deduped_secondary[key] = sig
+    ordered_secondary_signals = tuple(
+        sorted(
+            deduped_secondary.values(),
             key=lambda s: (-_SEVERITY_RANK[s.severity], s.family, s.rule_id),
         )
     )
@@ -348,6 +373,7 @@ def assess_risk(
 
     capped_for_corroboration = False
     dual_direct_floor_applied = False
+    no_direct_cap_applied = False
 
     if dual_direct:
         if raw_total < _HIGH_MIN:
@@ -364,8 +390,117 @@ def assess_risk(
             risk_score = min(_MEDIUM_MAX, max(_G1_CAP, raw_total))
             risk_level = "Medium"
     else:
+        if raw_total > 55:
+            no_direct_cap_applied = True
         risk_score = min(55, raw_total)
         risk_level = "Medium" if risk_score >= _MEDIUM_MIN else "Low"
+
+    # Build reconciled score breakdown directly from actual scoring variables.
+    raw_group_sum = g1_score + g2_score + g3_score + g4_raw + g5_raw
+    domain_overlap_adjustment = g4_g5_effective - (g4_raw + g5_raw)
+    raw_total_after_overlap = raw_group_sum + domain_overlap_adjustment
+    policy_adjustment = risk_score - raw_total_after_overlap
+    if policy_adjustment == 0:
+        policy_adjustment_reason: str | None = None
+    elif dual_direct_floor_applied:
+        policy_adjustment_reason = (
+            f"High-risk policy floor ({_HIGH_MIN}) applied because both direct abuse families were detected."
+        )
+    elif capped_for_corroboration:
+        policy_adjustment_reason = (
+            f"Score capped at {_MEDIUM_MAX} (Medium) because a single direct rule requires at least "
+            "two provenance-distinct non-G1 corroborating buckets for High risk."
+        )
+    elif no_direct_cap_applied:
+        policy_adjustment_reason = (
+            "Score capped at 55 (Medium) because no direct behavioral abuse family was detected."
+        )
+    elif raw_total_after_overlap > 100:
+        policy_adjustment_reason = "Score capped at maximum composite score of 100."
+    else:
+        policy_adjustment_reason = "Final score adjusted by approved risk policy."
+
+    g1_exp = (
+        f"Direct abuse family detected ({', '.join(g1_families)}); establishes minimum Medium score of {_G1_CAP}."
+        if g1_families
+        else "No direct credential-theft or upfront-payment demands detected."
+    )
+    g2_exp = (
+        f"Supporting tactic signal(s) detected ({', '.join(s.family for s in g2_signals)})."
+        if g2_signals
+        else "No supporting behavioral tactic signals detected."
+    )
+    if ml_result.status == "unavailable":
+        g3_exp = "ML models unavailable; contributed 0 points."
+    elif ml_result.status == "skipped_empty":
+        g3_exp = "ML scoring skipped for empty/non-analyzable text; contributed 0 points."
+    elif ml_result.status == "partial":
+        g3_exp = "Partial ML result (single model available); mapped via hand-chosen heuristic band."
+    elif ml_result.model_agreement == "both_clear":
+        g3_exp = (
+            "Both ML models remained below default suspicious thresholds "
+            "(heuristic band contribution only; not strong evidence)."
+        )
+    elif ml_result.model_agreement == "split_opinion":
+        g3_exp = (
+            "Correlated ML models disagreed (one above threshold, one below); "
+            "mean hand-chosen heuristic band applied."
+        )
+    elif ml_result.model_agreement == "both_flagged":
+        g3_exp = (
+            "Both correlated ML models exceeded default suspicious thresholds; "
+            "mean hand-chosen heuristic band applied (not independent confirmation)."
+        )
+    else:
+        g3_exp = "ML heuristic band contribution applied."
+
+    if unknown_pattern_check.status == "insufficient_text" and g3_score > 0:
+        g3_exp += " Available text is insufficient for a reliable ML assessment."
+
+    g4_exp = (
+        f"Offline URL structural indicator(s) present ({', '.join(distinct_url_flags)}); "
+        "do not prove URLs are malicious."
+        if distinct_url_flags
+        else "No offline URL structural warning indicators detected."
+    )
+    if company_findings.verification_status == "mismatched":
+        g5_exp = (
+            "Corporate domain conflicts with operator-configured trusted reference domain(s)."
+            if reference_source_trusted
+            else "Unverified lexical domain mismatch (no trusted operator reference registry)."
+        )
+    elif company_findings.verification_status == "free_email_for_company":
+        g5_exp = "Free email provider used; contributes 0 risk points (not proof of fraud)."
+    elif company_findings.verification_status == "verified_domain_match":
+        g5_exp = "Matched operator-configured trusted reference domain(s); contributes 0 risk points."
+    elif company_findings.verification_status == "plausible_domain_match":
+        g5_exp = "Lexically plausible domain (not independently verified); contributes 0 risk points."
+    else:
+        g5_exp = "Insufficient or unprovided company/domain information; contributes 0 risk points."
+
+    score_breakdown = ScoreBreakdown(
+        groups=(
+            ScoreGroupBreakdown("G1", "Direct behavioral signals", g1_score, _G1_CAP, g1_exp),
+            ScoreGroupBreakdown("G2", "Supporting behavioral tactics", g2_score, _G2_CAP, g2_exp),
+            ScoreGroupBreakdown("G3", "ML text patterns", g3_score, _G3_CAP, g3_exp),
+            ScoreGroupBreakdown("G4", "URL structural indicators", g4_raw, _G4_CAP, g4_exp),
+            ScoreGroupBreakdown("G5", "Company/domain consistency", g5_raw, _G5_TRUSTED_MISMATCH_POINTS, g5_exp),
+            ScoreGroupBreakdown(
+                "G6",
+                "Out-of-distribution / uncertainty",
+                0,
+                0,
+                f"Familiarity status '{unknown_pattern_check.status}' reflects uncertainty only and always contributes 0 risk points.",
+            ),
+        ),
+        raw_group_sum=raw_group_sum,
+        domain_overlap_adjustment=domain_overlap_adjustment,
+        raw_total_after_overlap=raw_total_after_overlap,
+        policy_adjustment=policy_adjustment,
+        policy_adjustment_reason=policy_adjustment_reason,
+        final_score=risk_score,
+        note=DEFAULT_SCORE_BREAKDOWN_NOTE,
+    )
 
     # --- Build explanation, protective actions, and uncertainty notes ---
     explanation_parts: list[str] = [
@@ -410,16 +545,53 @@ def assess_risk(
             + ") without direct credential or payment demands."
         )
 
+    is_insufficient_text = unknown_pattern_check.status == "insufficient_text"
     if g3_score > 0:
-        if not g1_families and not g2_signals and g4_g5_effective == 0:
+        if is_insufficient_text:
             explanation_parts.append(
-                "Text patterns showed similarity to suspicious training examples, but no "
-                "explicit behavioral demands were detected; ML alone cannot exceed Low risk."
+                f"Available text is insufficient for a reliable ML assessment "
+                f"(ML heuristic band contributed {g3_score} point(s); do not treat as strong evidence)."
             )
+            uncertainty_notes.append(
+                "Short/insufficient text limits ML reliability; ML scores should not be treated as strong evidence."
+            )
+        elif not g1_families and not g2_signals and g4_g5_effective == 0:
+            if ml_result.status == "partial":
+                explanation_parts.append(
+                    f"Partial/degraded ML check (single model available) contributed {g3_score} heuristic "
+                    "point(s), with no explicit behavioral demands detected; ML alone cannot exceed Low risk."
+                )
+            elif ml_result.model_agreement == "both_clear":
+                explanation_parts.append(
+                    f"Both ML models remained below their suspicious thresholds "
+                    f"(low-band heuristic score contributed {g3_score} point(s)); "
+                    "no explicit behavioral demands were detected."
+                )
+            elif ml_result.model_agreement == "split_opinion":
+                explanation_parts.append(
+                    f"The two correlated ML models disagreed (one above threshold, one below; "
+                    f"{g3_score} heuristic point(s)), and no explicit behavioral demands were detected; "
+                    "ML alone cannot exceed Low risk."
+                )
+            else:
+                explanation_parts.append(
+                    "Both correlated ML models exceeded their suspicious thresholds, though no "
+                    "explicit behavioral demands were detected; ML alone cannot exceed Low risk."
+                )
         uncertainty_notes.append(
             "ML scores come from correlated word-only TF-IDF baseline models "
             "(class-weighted LR probability and raw LinearSVC margin) and are not "
             "calibrated real-world fraud probabilities."
+        )
+    elif ml_result.status == "ok" and ml_result.model_agreement == "both_clear" and not g1_families and not g2_signals and g4_g5_effective == 0:
+        explanation_parts.append(
+            "Both ML models remained below their suspicious thresholds (0 ML heuristic points)."
+        )
+
+    if ordered_secondary_signals:
+        uncertainty_notes.append(
+            "Additional matched rules within already-flagged families are listed for transparency "
+            "and do not add extra risk points or count as independent corroboration."
         )
 
     if distinct_url_flags:
@@ -544,6 +716,8 @@ def assess_risk(
         risk_score=risk_score,
         ml_result=ml_result,
         detected_signals=ordered_signals,
+        additional_detected_signals=ordered_secondary_signals,
+        score_breakdown=score_breakdown,
         url_findings=url_findings,
         company_findings=company_findings,
         unknown_pattern_check=unknown_pattern_check,

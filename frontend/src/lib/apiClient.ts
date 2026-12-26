@@ -17,13 +17,17 @@ import type {
   AnalyzeFormInput,
   AnalyzeResponse,
   AnalysisMode,
+  AuthenticityDetailStatus,
   CompanyVerificationStatus,
+  DomainProvenanceCategory,
+  DomainProvenanceSource,
   HealthResponse,
   HealthStatus,
   MLStatus,
   ModelAgreement,
   PatternStatus,
   RiskLevel,
+  ScoreGroupId,
   SignalFamily,
   SignalSeverity,
   StartupStatus,
@@ -136,6 +140,29 @@ const COMPANY_STATUSES: ReadonlySet<CompanyVerificationStatus> = new Set([
   "mismatched",
   "free_email_for_company",
   "unknown",
+]);
+const AUTHENTICITY_DETAIL_STATUSES: ReadonlySet<AuthenticityDetailStatus> = new Set([
+  "verified_trusted_reference",
+  "trusted_reference_conflict",
+  "possible_lexical_match",
+  "unverified_lexical_mismatch",
+  "free_email_provider",
+  "insufficient_information",
+  "not_checked",
+]);
+const DOMAIN_PROVENANCE_SOURCES: ReadonlySet<DomainProvenanceSource> = new Set([
+  "sender_email",
+  "application_url",
+  "message_body",
+]);
+const DOMAIN_PROVENANCE_CATEGORIES: ReadonlySet<DomainProvenanceCategory> = new Set([
+  "trusted_match",
+  "conflict_trusted_reference",
+  "possible_lexical_match",
+  "unverified_mismatch",
+  "free_email",
+  "third_party_external",
+  "unassessed",
 ]);
 const PATTERN_STATUSES: ReadonlySet<PatternStatus> = new Set([
   "in_distribution",
@@ -272,15 +299,95 @@ function isUrlFindings(value: unknown): boolean {
   );
 }
 
+function isDomainProvenanceList(value: unknown): boolean {
+  if (!Array.isArray(value)) {
+    return false;
+  }
+  return value.every(
+    (item) =>
+      isRecord(item) &&
+      typeof item.domain === "string" &&
+      Array.isArray(item.sources) &&
+      item.sources.length > 0 &&
+      item.sources.every((src) => isInSet(src, DOMAIN_PROVENANCE_SOURCES)) &&
+      isInSet(item.category, DOMAIN_PROVENANCE_CATEGORIES),
+  );
+}
+
+function isScoreBreakdown(value: unknown, expectedFinalScore: number): boolean {
+  if (value === undefined || value === null) {
+    return true;
+  }
+  if (!isRecord(value) || !Array.isArray(value.groups) || value.groups.length !== 6) {
+    return false;
+  }
+  const expectedOrder: ScoreGroupId[] = ["G1", "G2", "G3", "G4", "G5", "G6"];
+  let groupSum = 0;
+  const groupsValid = value.groups.every((item, idx) => {
+    if (
+      !isRecord(item) ||
+      item.group_id !== expectedOrder[idx] ||
+      typeof item.label !== "string" ||
+      typeof item.points !== "number" ||
+      !Number.isInteger(item.points) ||
+      item.points < 0 ||
+      typeof item.cap !== "number" ||
+      !Number.isInteger(item.cap) ||
+      item.cap < 0 ||
+      item.points > item.cap ||
+      typeof item.explanation !== "string"
+    ) {
+      return false;
+    }
+    groupSum += item.points;
+    return true;
+  });
+  return (
+    groupsValid &&
+    typeof value.raw_group_sum === "number" &&
+    Number.isInteger(value.raw_group_sum) &&
+    value.raw_group_sum === groupSum &&
+    typeof value.domain_overlap_adjustment === "number" &&
+    Number.isInteger(value.domain_overlap_adjustment) &&
+    value.domain_overlap_adjustment <= 0 &&
+    typeof value.raw_total_after_overlap === "number" &&
+    Number.isInteger(value.raw_total_after_overlap) &&
+    value.raw_total_after_overlap >= 0 &&
+    value.raw_group_sum + value.domain_overlap_adjustment === value.raw_total_after_overlap &&
+    typeof value.policy_adjustment === "number" &&
+    Number.isInteger(value.policy_adjustment) &&
+    (value.policy_adjustment_reason === null || typeof value.policy_adjustment_reason === "string") &&
+    typeof value.final_score === "number" &&
+    Number.isInteger(value.final_score) &&
+    value.final_score >= 0 &&
+    value.final_score <= 100 &&
+    value.raw_total_after_overlap + value.policy_adjustment === value.final_score &&
+    value.final_score === expectedFinalScore &&
+    typeof value.note === "string"
+  );
+}
+
 function isCompanyFindings(value: unknown): boolean {
   if (!isRecord(value)) {
     return false;
   }
+  const authValid =
+    value.authenticity_status === undefined ||
+    value.authenticity_status === null ||
+    isInSet(value.authenticity_status, AUTHENTICITY_DETAIL_STATUSES);
+  const trustedValid =
+    value.reference_source_trusted === undefined ||
+    typeof value.reference_source_trusted === "boolean";
+  const provenanceValid =
+    value.domain_provenance === undefined || isDomainProvenanceList(value.domain_provenance);
   return (
     (value.claimed_company === null || typeof value.claimed_company === "string") &&
     isInSet(value.verification_status, COMPANY_STATUSES) &&
     isStringArray(value.checked_domains) &&
-    typeof value.explanation === "string"
+    typeof value.explanation === "string" &&
+    authValid &&
+    trustedValid &&
+    provenanceValid
   );
 }
 
@@ -331,6 +438,9 @@ export function isAnalyzeResponse(value: unknown): value is AnalyzeResponse {
     isTermAttributionList(ml.top_terms_filtered) &&
     isStringArray(ml.notes) &&
     isSignalList(value.detected_signals) &&
+    (value.additional_detected_signals === undefined ||
+      isSignalList(value.additional_detected_signals)) &&
+    isScoreBreakdown(value.score_breakdown, value.risk_score) &&
     isUrlFindings(value.url_findings) &&
     isCompanyFindings(value.company_findings) &&
     isUnknownPatternCheck(value.unknown_pattern_check) &&

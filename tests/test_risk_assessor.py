@@ -533,6 +533,138 @@ class TestRiskAssessorScoringAndBoundaries(unittest.TestCase):
         self.assertEqual(r1.risk_score, 4)
         self.assertEqual(r1.risk_level, "Low")
 
+    def test_score_breakdown_reconciles_across_overlap_floors_and_caps(self) -> None:
+        # 1. Normal additive case
+        r_norm = assess_risk(
+            ml_result=_ml(0.25, 0.25),  # G3=5
+            detected_signals=(_sig("pressure_tactics", "p1", "medium"),),  # G2=5
+            url_findings=_url_with_flags("bad.example", ("url_shortener",)),  # G4=2
+            company_findings=_company("mismatched", ("other.example",)),  # G5=7 (unverified)
+            unknown_pattern_check=_ood("in_distribution"),
+        )
+        sb = r_norm.score_breakdown
+        self.assertIsNotNone(sb)
+        assert sb is not None
+        self.assertEqual([g.group_id for g in sb.groups], ["G1", "G2", "G3", "G4", "G5", "G6"])
+        self.assertEqual([g.cap for g in sb.groups], [45, 15, 20, 10, 10, 0])
+        self.assertEqual([g.points for g in sb.groups], [0, 5, 5, 2, 7, 0])
+        self.assertEqual(sb.domain_overlap_adjustment, 0)
+        self.assertEqual(sb.policy_adjustment, 0)
+        self.assertEqual(sb.final_score, r_norm.risk_score)
+        self.assertIn("not a calibrated fraud probability", sb.note.lower())
+
+        # 2. Shared domain overlap adjustment (G4=5 + G5=10 -> capped at 12, adj=-3)
+        r_overlap = assess_risk(
+            ml_result=_ml(0.0, 0.0),
+            detected_signals=(),
+            url_findings=_url_with_flags("evil.example", ("userinfo_in_url",)),
+            company_findings=_company("mismatched", ("evil.example",)),
+            unknown_pattern_check=_ood("in_distribution"),
+            reference_source_trusted=True,
+        )
+        assert r_overlap.score_breakdown is not None
+        self.assertEqual(r_overlap.score_breakdown.raw_group_sum, 15)
+        self.assertEqual(r_overlap.score_breakdown.domain_overlap_adjustment, -3)
+        self.assertEqual(r_overlap.score_breakdown.raw_total_after_overlap, 12)
+        self.assertEqual(r_overlap.score_breakdown.policy_adjustment, 0)
+        self.assertEqual(r_overlap.score_breakdown.final_score, 12)
+
+        # 3. Dual-direct floor adjustment (+15 to reach 60 High)
+        r_dual = assess_risk(
+            ml_result=_ml(0.0, 0.0),
+            detected_signals=(
+                _sig("credential_theft", "cred_otp_request", "critical"),
+                _sig("upfront_payment", "pay_pre_employment_fee", "critical"),
+            ),
+            url_findings=_clean_url(),
+            company_findings=_company("verified_domain_match"),
+            unknown_pattern_check=_ood("in_distribution"),
+        )
+        assert r_dual.score_breakdown is not None
+        self.assertEqual(r_dual.score_breakdown.raw_group_sum, 45)
+        self.assertEqual(r_dual.score_breakdown.policy_adjustment, 15)
+        self.assertEqual(r_dual.score_breakdown.final_score, 60)
+        self.assertIsNotNone(r_dual.score_breakdown.policy_adjustment_reason)
+
+        # 4. Single-direct corroboration cap (45 + 20 = 65 -> capped at 59, adj=-6)
+        r_cap = assess_risk(
+            ml_result=_ml(1.0, 1.0),
+            detected_signals=(_sig("credential_theft", "cred_otp_request", "critical"),),
+            url_findings=_clean_url(),
+            company_findings=_company("verified_domain_match"),
+            unknown_pattern_check=_ood("in_distribution"),
+        )
+        assert r_cap.score_breakdown is not None
+        self.assertEqual(r_cap.score_breakdown.raw_group_sum, 65)
+        self.assertEqual(r_cap.score_breakdown.policy_adjustment, -6)
+        self.assertEqual(r_cap.score_breakdown.final_score, 59)
+
+    def test_secondary_signals_do_not_increase_score_or_corroboration(self) -> None:
+        r = assess_risk(
+            ml_result=_ml(0.0, 0.0),
+            detected_signals=(_sig("credential_theft", "cred_otp_request", "critical"),),
+            additional_detected_signals=(
+                _sig("credential_theft", "cred_password_pin_request", "critical"),
+                _sig("credential_theft", "cred_otp_request", "critical"),  # duplicate of primary ignored
+            ),
+            url_findings=_clean_url(),
+            company_findings=_company("verified_domain_match"),
+            unknown_pattern_check=_ood("in_distribution"),
+        )
+        # Still single direct family (45 Medium), NOT dual-direct (60 High)
+        self.assertEqual(r.risk_score, 45)
+        self.assertEqual(r.risk_level, "Medium")
+        self.assertEqual([s.rule_id for s in r.detected_signals], ["cred_otp_request"])
+        self.assertEqual([s.rule_id for s in r.additional_detected_signals], ["cred_password_pin_request"])
+        self.assertIn("do not add extra risk points", " ".join(r.uncertainty_notes).lower())
+
+    def test_both_clear_ml_and_short_text_explanations(self) -> None:
+        # Low-band both_clear (LR=0.25, SVC=0.25 -> G3=5) must NOT claim suspicious similarity
+        r_clear = assess_risk(
+            ml_result=_ml(0.25, 0.25),
+            detected_signals=(),
+            url_findings=_clean_url(),
+            company_findings=_company("plausible_domain_match"),
+            unknown_pattern_check=_ood("in_distribution"),
+        )
+        exp_low = r_clear.explanation.lower()
+        self.assertIn("below their suspicious thresholds", exp_low)
+        self.assertNotIn("similarity to suspicious training examples", exp_low)
+
+        # Split opinion reflects disagreement
+        r_split = assess_risk(
+            ml_result=_ml(0.8, 0.0),
+            detected_signals=(),
+            url_findings=_clean_url(),
+            company_findings=_company("plausible_domain_match"),
+            unknown_pattern_check=_ood("in_distribution"),
+        )
+        self.assertIn("disagreed", r_split.explanation.lower())
+
+        # Partial / degraded ML
+        r_partial = assess_risk(
+            ml_result=_ml(0.8, None, status="partial"),
+            detected_signals=(),
+            url_findings=_clean_url(),
+            company_findings=_company("plausible_domain_match"),
+            unknown_pattern_check=_ood("in_distribution"),
+        )
+        self.assertIn("partial/degraded", r_partial.explanation.lower())
+
+        # Short/insufficient text with ML score adds uncertainty caveat without adding points
+        r_short = assess_risk(
+            ml_result=_ml(0.8, 0.0),
+            detected_signals=(),
+            url_findings=_clean_url(),
+            company_findings=_company("unknown"),
+            unknown_pattern_check=_ood("insufficient_text"),
+        )
+        self.assertEqual(r_short.risk_score, 8)  # G3=round(0.4*20)=8; OOD adds 0
+        self.assertIn("insufficient for a reliable ml assessment", r_short.explanation.lower())
+        self.assertIn("do not treat as strong evidence", r_short.explanation.lower())
+        assert r_short.score_breakdown is not None
+        self.assertEqual(r_short.score_breakdown.groups[5].points, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

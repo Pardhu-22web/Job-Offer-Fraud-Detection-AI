@@ -427,4 +427,82 @@ describe("analyzeOffer", () => {
     expect(removeSpy).toHaveBeenCalledWith("abort", expect.any(Function));
     removeSpy.mockRestore();
   });
+
+  it("validates Phase 10.2 additive fields and rejects malformed breakdowns", async () => {
+    const rich = makeAnalysis({
+      risk_score: 45,
+      risk_level: "Medium",
+      additional_detected_signals: [
+        {
+          family: "credential_theft",
+          rule_id: "cred_password_pin_request",
+          severity: "critical",
+          reason: "Requests password.",
+          redacted_evidence: "password: [REDACTED]",
+        },
+      ],
+      score_breakdown: {
+        groups: [
+          { group_id: "G1", label: "Direct", points: 45, cap: 45, explanation: "OTP requested." },
+          { group_id: "G2", label: "Supporting", points: 0, cap: 15, explanation: "None." },
+          { group_id: "G3", label: "ML", points: 0, cap: 20, explanation: "Both clear." },
+          { group_id: "G4", label: "URL", points: 0, cap: 10, explanation: "None." },
+          { group_id: "G5", label: "Company", points: 0, cap: 10, explanation: "Trusted match." },
+          { group_id: "G6", label: "OOD", points: 0, cap: 0, explanation: "Uncertainty only." },
+        ],
+        raw_group_sum: 45,
+        domain_overlap_adjustment: 0,
+        raw_total_after_overlap: 45,
+        policy_adjustment: 0,
+        policy_adjustment_reason: null,
+        final_score: 45,
+        note: "Heuristic point breakdown; not a calibrated fraud probability.",
+      },
+      company_findings: {
+        claimed_company: "Northwind Software",
+        verification_status: "verified_domain_match",
+        checked_domains: ["northwind.example"],
+        explanation: "Verified against operator-configured reference.",
+        authenticity_status: "verified_trusted_reference",
+        reference_source_trusted: true,
+        domain_provenance: [
+          {
+            domain: "northwind.example",
+            sources: ["sender_email"],
+            category: "trusted_match",
+          },
+          {
+            domain: "github.com",
+            sources: ["message_body"],
+            category: "third_party_external",
+          },
+        ],
+      },
+    });
+    const okFetch = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(rich, 200));
+    const parsed = await analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: okFetch });
+    expect(parsed.score_breakdown?.final_score).toBe(45);
+    expect(parsed.company_findings.authenticity_status).toBe("verified_trusted_reference");
+    expect(parsed.additional_detected_signals?.[0].rule_id).toBe("cred_password_pin_request");
+
+    // Tampered final_score != risk_score must fail runtime validation
+    const tampered = {
+      ...rich,
+      score_breakdown: { ...rich.score_breakdown!, final_score: 50 },
+    };
+    const badFetch = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(tampered, 200));
+    await expect(
+      analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: badFetch }),
+    ).rejects.toMatchObject({ kind: "invalid_response" });
+
+    // Invalid authenticity_status must fail runtime validation
+    const badAuth = {
+      ...rich,
+      company_findings: { ...rich.company_findings, authenticity_status: "verified_genuine" },
+    };
+    const badAuthFetch = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(badAuth, 200));
+    await expect(
+      analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: badAuthFetch }),
+    ).rejects.toMatchObject({ kind: "invalid_response" });
+  });
 });

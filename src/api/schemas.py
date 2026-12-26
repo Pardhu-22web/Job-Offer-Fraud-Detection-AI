@@ -22,12 +22,16 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from src.inference.schemas import (
     MAX_MESSAGE_CHARS,
     MAX_SHORT_TEXT_CHARS,
+    AuthenticityDetailStatus,
     CompanyVerificationStatus,
+    DomainProvenanceCategory,
+    DomainProvenanceSource,
     MLStatus,
     ModelAgreement,
     PatternStatus,
     PredictionRequest,
     RiskLevel,
+    ScoreGroupId,
     SignalFamily,
     SignalSeverity,
     URLItemStatus,
@@ -160,6 +164,43 @@ class URLFindingResponse(BaseModel):
     items: list[URLFindingItemResponse] = Field(default_factory=list)
 
 
+class DomainProvenanceItemResponse(BaseModel):
+    """Source provenance and offline classification for an observed domain."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    domain: str
+    sources: list[DomainProvenanceSource] = Field(min_length=1)
+    category: DomainProvenanceCategory
+
+
+class ScoreGroupBreakdownResponse(BaseModel):
+    """Single scoring group contribution and cap inside the composite risk score."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    group_id: ScoreGroupId
+    label: str
+    points: int = Field(ge=0)
+    cap: int = Field(ge=0)
+    explanation: str
+
+
+class ScoreBreakdownResponse(BaseModel):
+    """Reconciled heuristic score breakdown for G1–G6 plus overlap/policy adjustments."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    groups: list[ScoreGroupBreakdownResponse] = Field(min_length=6, max_length=6)
+    raw_group_sum: int = Field(ge=0)
+    domain_overlap_adjustment: int = Field(le=0)
+    raw_total_after_overlap: int = Field(ge=0)
+    policy_adjustment: int
+    policy_adjustment_reason: str | None = None
+    final_score: int = Field(ge=0, le=100)
+    note: str
+
+
 class CompanyFindingResponse(BaseModel):
     """Offline company identity vs. domain comparison result."""
 
@@ -169,6 +210,9 @@ class CompanyFindingResponse(BaseModel):
     verification_status: CompanyVerificationStatus
     checked_domains: list[str] = Field(default_factory=list)
     explanation: str
+    authenticity_status: AuthenticityDetailStatus | None = None
+    reference_source_trusted: bool = False
+    domain_provenance: list[DomainProvenanceItemResponse] = Field(default_factory=list)
 
 
 class UnknownPatternResultResponse(BaseModel):
@@ -194,6 +238,8 @@ class AnalyzeResponse(BaseModel):
     risk_score_note: str
     ml_result: MLResultResponse
     detected_signals: list[DetectedSignalResponse]
+    additional_detected_signals: list[DetectedSignalResponse] = Field(default_factory=list)
+    score_breakdown: ScoreBreakdownResponse | None = None
     url_findings: URLFindingResponse
     company_findings: CompanyFindingResponse
     unknown_pattern_check: UnknownPatternResultResponse

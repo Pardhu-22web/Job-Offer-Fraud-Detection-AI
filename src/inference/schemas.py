@@ -47,6 +47,26 @@ CompanyVerificationStatus = Literal[
     "free_email_for_company",
     "unknown",
 ]
+AuthenticityDetailStatus = Literal[
+    "verified_trusted_reference",
+    "trusted_reference_conflict",
+    "possible_lexical_match",
+    "unverified_lexical_mismatch",
+    "free_email_provider",
+    "insufficient_information",
+    "not_checked",
+]
+DomainProvenanceSource = Literal["sender_email", "application_url", "message_body"]
+DomainProvenanceCategory = Literal[
+    "trusted_match",
+    "conflict_trusted_reference",
+    "possible_lexical_match",
+    "unverified_mismatch",
+    "free_email",
+    "third_party_external",
+    "unassessed",
+]
+ScoreGroupId = Literal["G1", "G2", "G3", "G4", "G5", "G6"]
 PatternStatus = Literal[
     "in_distribution",
     "borderline_unfamiliar",
@@ -92,6 +112,32 @@ VALID_COMPANY_STATUSES: frozenset[str] = frozenset(
         "unknown",
     }
 )
+VALID_AUTHENTICITY_DETAIL_STATUSES: frozenset[str] = frozenset(
+    {
+        "verified_trusted_reference",
+        "trusted_reference_conflict",
+        "possible_lexical_match",
+        "unverified_lexical_mismatch",
+        "free_email_provider",
+        "insufficient_information",
+        "not_checked",
+    }
+)
+VALID_DOMAIN_PROVENANCE_SOURCES: frozenset[str] = frozenset(
+    {"sender_email", "application_url", "message_body"}
+)
+VALID_DOMAIN_PROVENANCE_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "trusted_match",
+        "conflict_trusted_reference",
+        "possible_lexical_match",
+        "unverified_mismatch",
+        "free_email",
+        "third_party_external",
+        "unassessed",
+    }
+)
+VALID_SCORE_GROUP_IDS: frozenset[str] = frozenset({"G1", "G2", "G3", "G4", "G5", "G6"})
 VALID_PATTERN_STATUSES: frozenset[str] = frozenset(
     {
         "in_distribution",
@@ -111,6 +157,10 @@ MAX_REFERENCE_DOMAINS = 100
 
 DEFAULT_RISK_SCORE_NOTE = (
     "Heuristic composite risk score (0-100); not a calibrated fraud probability."
+)
+DEFAULT_SCORE_BREAKDOWN_NOTE = (
+    "Heuristic point breakdown summing to the final composite risk score; "
+    "not a calibrated fraud probability."
 )
 DEFAULT_SVM_MARGIN_NOTE = "Raw SVM margin score; NOT a probability."
 DEFAULT_URL_OFFLINE_NOTE = (
@@ -705,6 +755,133 @@ class URLFinding:
 
 
 @dataclass(frozen=True)
+class DomainProvenanceItem:
+    """Source provenance and offline classification for a single observed domain."""
+
+    domain: str
+    sources: tuple[DomainProvenanceSource, ...]
+    category: DomainProvenanceCategory
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "domain",
+            redact_sensitive_text(_require_non_empty_str(self.domain, "domain", max_chars=253)),
+        )
+        if not isinstance(self.sources, tuple) or not self.sources:
+            raise ValueError("sources must be a non-empty tuple of DomainProvenanceSource.")
+        for idx, src in enumerate(self.sources):
+            _require_enum(src, f"sources[{idx}]", VALID_DOMAIN_PROVENANCE_SOURCES)
+        _require_enum(self.category, "category", VALID_DOMAIN_PROVENANCE_CATEGORIES)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "domain": self.domain,
+            "sources": list(self.sources),
+            "category": self.category,
+        }
+
+
+@dataclass(frozen=True)
+class ScoreGroupBreakdown:
+    """Single scoring group's contribution and cap inside the composite heuristic score."""
+
+    group_id: ScoreGroupId
+    label: str
+    points: int
+    cap: int
+    explanation: str
+
+    def __post_init__(self) -> None:
+        _require_enum(self.group_id, "group_id", VALID_SCORE_GROUP_IDS)
+        object.__setattr__(self, "label", _require_non_empty_str(self.label, "label", max_chars=120))
+        cap = _require_non_neg_int(self.cap, "cap")
+        pts = _require_non_neg_int(self.points, "points")
+        if pts > cap:
+            raise ValueError(f"{self.group_id} points ({pts}) cannot exceed cap ({cap}).")
+        exp = _require_non_empty_str(self.explanation, "explanation", max_chars=MAX_SHORT_TEXT_CHARS)
+        object.__setattr__(self, "explanation", redact_sensitive_text(exp))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "group_id": self.group_id,
+            "label": self.label,
+            "points": self.points,
+            "cap": self.cap,
+            "explanation": self.explanation,
+        }
+
+
+@dataclass(frozen=True)
+class ScoreBreakdown:
+    """Reconciled heuristic score breakdown for G1–G6 plus overlap/policy adjustments."""
+
+    groups: tuple[ScoreGroupBreakdown, ...]
+    raw_group_sum: int
+    domain_overlap_adjustment: int
+    raw_total_after_overlap: int
+    policy_adjustment: int
+    final_score: int
+    policy_adjustment_reason: str | None = None
+    note: str = DEFAULT_SCORE_BREAKDOWN_NOTE
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.groups, tuple) or not all(
+            isinstance(g, ScoreGroupBreakdown) for g in self.groups
+        ):
+            raise ValueError("groups must be a tuple of ScoreGroupBreakdown.")
+        if tuple(g.group_id for g in self.groups) != ("G1", "G2", "G3", "G4", "G5", "G6"):
+            raise ValueError("groups must contain G1 through G6 in exact order.")
+        raw_sum = _require_non_neg_int(self.raw_group_sum, "raw_group_sum")
+        if sum(g.points for g in self.groups) != raw_sum:
+            raise ValueError("raw_group_sum must equal sum of group points.")
+        if isinstance(self.domain_overlap_adjustment, bool) or not isinstance(
+            self.domain_overlap_adjustment, int
+        ):
+            raise ValueError("domain_overlap_adjustment must be an int.")
+        if self.domain_overlap_adjustment > 0:
+            raise ValueError("domain_overlap_adjustment must be <= 0.")
+        after_overlap = _require_non_neg_int(
+            self.raw_total_after_overlap, "raw_total_after_overlap"
+        )
+        if raw_sum + self.domain_overlap_adjustment != after_overlap:
+            raise ValueError(
+                "raw_total_after_overlap must equal raw_group_sum + domain_overlap_adjustment."
+            )
+        if isinstance(self.policy_adjustment, bool) or not isinstance(self.policy_adjustment, int):
+            raise ValueError("policy_adjustment must be an int.")
+        final = _require_non_neg_int(self.final_score, "final_score")
+        if final > 100:
+            raise ValueError(f"final_score must be in [0, 100], got {final}.")
+        if after_overlap + self.policy_adjustment != final:
+            raise ValueError(
+                "final_score must equal raw_total_after_overlap + policy_adjustment."
+            )
+        object.__setattr__(
+            self,
+            "policy_adjustment_reason",
+            _optional_clean_str(self.policy_adjustment_reason, "policy_adjustment_reason"),
+        )
+        object.__setattr__(
+            self,
+            "note",
+            _require_non_empty_str(self.note, "note", MAX_SHORT_TEXT_CHARS),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "groups": [g.to_dict() for g in self.groups],
+            "raw_group_sum": self.raw_group_sum,
+            "domain_overlap_adjustment": self.domain_overlap_adjustment,
+            "raw_total_after_overlap": self.raw_total_after_overlap,
+            "policy_adjustment": self.policy_adjustment,
+            "policy_adjustment_reason": self.policy_adjustment_reason,
+            "final_score": self.final_score,
+            "note": self.note,
+        }
+
+
+@dataclass(frozen=True)
 class CompanyFinding:
     """Company identity vs. domain comparison contract."""
 
@@ -712,6 +889,9 @@ class CompanyFinding:
     explanation: str
     claimed_company: str | None = None
     checked_domains: tuple[str, ...] = ()
+    authenticity_status: AuthenticityDetailStatus | None = None
+    reference_source_trusted: bool = False
+    domain_provenance: tuple[DomainProvenanceItem, ...] = ()
 
     def __post_init__(self) -> None:
         _require_enum(self.verification_status, "verification_status", VALID_COMPANY_STATUSES)
@@ -727,6 +907,21 @@ class CompanyFinding:
         )
         exp = _require_non_empty_str(self.explanation, "explanation", max_chars=MAX_EXPLANATION_CHARS)
         object.__setattr__(self, "explanation", redact_sensitive_text(exp))
+        if self.authenticity_status is not None:
+            _require_enum(
+                self.authenticity_status,
+                "authenticity_status",
+                VALID_AUTHENTICITY_DETAIL_STATUSES,
+            )
+        object.__setattr__(
+            self,
+            "reference_source_trusted",
+            _require_bool(self.reference_source_trusted, "reference_source_trusted"),
+        )
+        if not isinstance(self.domain_provenance, tuple) or not all(
+            isinstance(item, DomainProvenanceItem) for item in self.domain_provenance
+        ):
+            raise ValueError("domain_provenance must be a tuple of DomainProvenanceItem.")
 
         if self.verification_status != "unknown":
             if self.claimed_company is None:
@@ -744,6 +939,9 @@ class CompanyFinding:
             "verification_status": self.verification_status,
             "checked_domains": list(self.checked_domains),
             "explanation": self.explanation,
+            "authenticity_status": self.authenticity_status,
+            "reference_source_trusted": self.reference_source_trusted,
+            "domain_provenance": [item.to_dict() for item in self.domain_provenance],
         }
 
 
@@ -797,6 +995,8 @@ class RiskAssessmentResult:
     unknown_pattern_check: UnknownPatternResult
     explanation: str
     detected_signals: tuple[DetectedSignal, ...] = ()
+    additional_detected_signals: tuple[DetectedSignal, ...] = ()
+    score_breakdown: ScoreBreakdown | None = None
     recommended_user_actions: tuple[str, ...] = field(default_factory=tuple)
     uncertainty_notes: tuple[str, ...] = field(default_factory=tuple)
     risk_score_note: str = DEFAULT_RISK_SCORE_NOTE
@@ -818,6 +1018,18 @@ class RiskAssessmentResult:
             isinstance(s, DetectedSignal) for s in self.detected_signals
         ):
             raise ValueError("detected_signals must be a tuple of DetectedSignal.")
+        if not isinstance(self.additional_detected_signals, tuple) or not all(
+            isinstance(s, DetectedSignal) for s in self.additional_detected_signals
+        ):
+            raise ValueError("additional_detected_signals must be a tuple of DetectedSignal.")
+        if self.score_breakdown is not None:
+            if not isinstance(self.score_breakdown, ScoreBreakdown):
+                raise ValueError("score_breakdown must be a ScoreBreakdown instance or None.")
+            if self.score_breakdown.final_score != score:
+                raise ValueError(
+                    f"score_breakdown.final_score ({self.score_breakdown.final_score}) "
+                    f"must equal risk_score ({score})."
+                )
         exp = _require_non_empty_str(self.explanation, "explanation", max_chars=MAX_EXPLANATION_CHARS)
         object.__setattr__(self, "explanation", redact_sensitive_text(exp))
         object.__setattr__(
@@ -852,6 +1064,12 @@ class RiskAssessmentResult:
             "risk_score_note": self.risk_score_note,
             "ml_result": self.ml_result.to_dict(),
             "detected_signals": [s.to_dict() for s in self.detected_signals],
+            "additional_detected_signals": [
+                s.to_dict() for s in self.additional_detected_signals
+            ],
+            "score_breakdown": (
+                self.score_breakdown.to_dict() if self.score_breakdown is not None else None
+            ),
             "url_findings": self.url_findings.to_dict(),
             "company_findings": self.company_findings.to_dict(),
             "unknown_pattern_check": self.unknown_pattern_check.to_dict(),

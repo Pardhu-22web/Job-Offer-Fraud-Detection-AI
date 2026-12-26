@@ -163,6 +163,31 @@ class TestAnalyzeResponseSchema(unittest.TestCase):
         with self.assertRaises(ValidationError):
             AnalyzeResponse.model_validate(non_finite)
 
+        # Invalid authenticity_status rejected
+        bad_auth = json.loads(json.dumps(base_dict))
+        bad_auth["company_findings"]["authenticity_status"] = "definitely_real"
+        with self.assertRaises(ValidationError):
+            AnalyzeResponse.model_validate(bad_auth)
+
+        # Extra field inside score_breakdown rejected
+        bad_sb = json.loads(json.dumps(base_dict))
+        bad_sb["score_breakdown"] = {
+            "groups": [
+                {"group_id": f"G{i}", "label": "x", "points": 0, "cap": c, "explanation": "x"}
+                for i, c in ((1, 45), (2, 15), (3, 20), (4, 10), (5, 10), (6, 0))
+            ],
+            "raw_group_sum": 0,
+            "domain_overlap_adjustment": 0,
+            "raw_total_after_overlap": 0,
+            "policy_adjustment": 10,
+            "policy_adjustment_reason": None,
+            "final_score": 10,
+            "note": "ok",
+            "unexpected": True,
+        }
+        with self.assertRaises(ValidationError):
+            AnalyzeResponse.model_validate(bad_sb)
+
 
 class TestAppFactoryAndLifespan(unittest.TestCase):
     def test_create_app_does_not_load_models_until_lifespan_startup(self) -> None:

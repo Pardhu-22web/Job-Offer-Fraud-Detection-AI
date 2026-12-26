@@ -496,27 +496,32 @@ def _redact_evidence(clause: str, match_start: int, match_end: int) -> str:
     return _slice_on_word_boundaries(full_redacted, max_chars=MAX_EVIDENCE_CHARS, anchor_ratio=ratio)
 
 
-def detect_fraud_signals(raw_message: object) -> tuple[DetectedSignal, ...]:
+def detect_fraud_signals_detailed(
+    raw_message: object,
+) -> tuple[tuple[DetectedSignal, ...], tuple[DetectedSignal, ...]]:
     """
-    Analyze a recruitment message and return deduplicated `DetectedSignal` items
-    (at most one highest-severity signal per family, sorted deterministically).
+    Analyze a recruitment message and return `(primary_signals, secondary_signals)`.
 
-    - Non-string or blank input returns `()`.
-    - Oversized input (`> MAX_MESSAGE_CHARS`) raises `ValueError` without echoing text.
+    - `primary_signals`: deduplicated highest-severity signal per family (used
+      exclusively for risk scoring and corroboration, identical to
+      `detect_fraud_signals()`).
+    - `secondary_signals`: additional distinct `(family, rule_id)` matches
+      within families that already have a primary signal, preserved strictly for
+      user-facing explainability (never counted as extra risk or corroboration).
     """
     if not isinstance(raw_message, str):
-        return ()
+        return (), ()
     if len(raw_message) > MAX_MESSAGE_CHARS:
         raise ValueError(
             f"raw_message exceeds maximum allowed length of {MAX_MESSAGE_CHARS} characters."
         )
     if not raw_message.strip():
-        return ()
+        return (), ()
 
     prepared = _preprocess_for_rules(raw_message)
     clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(prepared) if c.strip()]
 
-    best_by_family: dict[SignalFamily, DetectedSignal] = {}
+    best_by_rule: dict[tuple[SignalFamily, str], DetectedSignal] = {}
     for clause in clauses:
         if _HEADER_DISCLAIMER_RE.search(clause):
             continue
@@ -591,18 +596,54 @@ def detect_fraud_signals(raw_message: object) -> tuple[DetectedSignal, ...]:
                         reason=rule.reason,
                         redacted_evidence=evidence,
                     )
-                    existing = best_by_family.get(rule.family)
-                    if existing is None or (
-                        _SEVERITY_RANK[candidate.severity] > _SEVERITY_RANK[existing.severity]
+                    rule_key = (rule.family, rule.rule_id)
+                    existing_rule = best_by_rule.get(rule_key)
+                    if existing_rule is None or (
+                        _SEVERITY_RANK[candidate.severity] > _SEVERITY_RANK[existing_rule.severity]
                     ):
-                        best_by_family[rule.family] = candidate
+                        best_by_rule[rule_key] = candidate
                     matched = True
                     break
                 if matched:
                     break
 
-    ordered = sorted(
-        best_by_family.values(),
-        key=lambda s: (-_SEVERITY_RANK[s.severity], s.family, s.rule_id),
+    # Select primary signal per family preserving exact legacy `RULES` order on
+    # equal-severity ties (first highest-severity match wins).
+    rule_order = {rule.rule_id: idx for idx, rule in enumerate(RULES)}
+    best_by_family: dict[SignalFamily, DetectedSignal] = {}
+    for sig in sorted(
+        best_by_rule.values(),
+        key=lambda s: (rule_order.get(s.rule_id, len(rule_order)), s.family, s.rule_id),
+    ):
+        existing = best_by_family.get(sig.family)
+        if existing is None or (
+            _SEVERITY_RANK[sig.severity] > _SEVERITY_RANK[existing.severity]
+        ):
+            best_by_family[sig.family] = sig
+
+    primary_rule_keys = {(s.family, s.rule_id) for s in best_by_family.values()}
+    primary_ordered = tuple(
+        sorted(
+            best_by_family.values(),
+            key=lambda s: (-_SEVERITY_RANK[s.severity], s.family, s.rule_id),
+        )
     )
-    return tuple(ordered)
+    secondary_ordered = tuple(
+        sorted(
+            (s for key, s in best_by_rule.items() if key not in primary_rule_keys),
+            key=lambda s: (-_SEVERITY_RANK[s.severity], s.family, s.rule_id),
+        )
+    )
+    return primary_ordered, secondary_ordered
+
+
+def detect_fraud_signals(raw_message: object) -> tuple[DetectedSignal, ...]:
+    """
+    Analyze a recruitment message and return deduplicated `DetectedSignal` items
+    (at most one highest-severity signal per family, sorted deterministically).
+
+    - Non-string or blank input returns `()`.
+    - Oversized input (`> MAX_MESSAGE_CHARS`) raises `ValueError` without echoing text.
+    """
+    primary, _secondary = detect_fraud_signals_detailed(raw_message)
+    return primary

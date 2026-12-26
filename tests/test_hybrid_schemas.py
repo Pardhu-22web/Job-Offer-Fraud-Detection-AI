@@ -115,6 +115,8 @@ class TestHybridSchemasValidAndImmutable(unittest.TestCase):
             "risk_score_note",
             "ml_result",
             "detected_signals",
+            "additional_detected_signals",
+            "score_breakdown",
             "url_findings",
             "company_findings",
             "unknown_pattern_check",
@@ -132,6 +134,11 @@ class TestHybridSchemasValidAndImmutable(unittest.TestCase):
         self.assertIn("NOT a probability", decoded["ml_result"]["linear_svc_balanced"]["note"])
         self.assertEqual(decoded["url_findings"]["items"][0]["domain"], "bit.ly")
         self.assertEqual(decoded["company_findings"]["verification_status"], "free_email_for_company")
+        self.assertEqual(decoded["company_findings"]["reference_source_trusted"], False)
+        self.assertIsNone(decoded["company_findings"]["authenticity_status"])
+        self.assertEqual(decoded["company_findings"]["domain_provenance"], [])
+        self.assertEqual(decoded["additional_detected_signals"], [])
+        self.assertIsNone(decoded["score_breakdown"])
         self.assertEqual(decoded["unknown_pattern_check"]["status"], "in_distribution")
 
 
@@ -255,6 +262,49 @@ class TestHybridSchemasValidation(unittest.TestCase):
                 risk_level="Low",
                 risk_score=True,  # type: ignore[arg-type]
                 ml_result=_sample_ml_result(),
+                url_findings=URLFinding(urls_found_count=0, overall_status="none_found"),
+                company_findings=CompanyFinding(verification_status="unknown", explanation="Unknown."),
+                unknown_pattern_check=UnknownPatternResult("in_distribution", 50, 40, 0.2, 0.0),
+                explanation="Summary.",
+            )
+
+        # ScoreBreakdown enforces exact group ordering, cap bounds, and final_score reconciliation
+        from src.inference.schemas import ScoreBreakdown, ScoreGroupBreakdown
+
+        valid_groups = (
+            ScoreGroupBreakdown("G1", "Direct", 45, 45, "Direct demand."),
+            ScoreGroupBreakdown("G2", "Supporting", 0, 15, "None."),
+            ScoreGroupBreakdown("G3", "ML", 0, 20, "None."),
+            ScoreGroupBreakdown("G4", "URL", 0, 10, "None."),
+            ScoreGroupBreakdown("G5", "Company", 0, 10, "None."),
+            ScoreGroupBreakdown("G6", "OOD", 0, 0, "Uncertainty only."),
+        )
+        sb = ScoreBreakdown(
+            groups=valid_groups,
+            raw_group_sum=45,
+            domain_overlap_adjustment=0,
+            raw_total_after_overlap=45,
+            policy_adjustment=0,
+            final_score=45,
+        )
+        self.assertEqual(sb.final_score, 45)
+        with self.assertRaises(ValueError):
+            ScoreGroupBreakdown("G4", "URL", 11, 10, "Over cap.")
+        with self.assertRaises(ValueError):
+            ScoreBreakdown(
+                groups=valid_groups,
+                raw_group_sum=45,
+                domain_overlap_adjustment=0,
+                raw_total_after_overlap=45,
+                policy_adjustment=5,
+                final_score=45,  # mismatch
+            )
+        with self.assertRaises(ValueError):
+            RiskAssessmentResult(
+                risk_level="Low",
+                risk_score=10,  # does not match sb.final_score=45
+                ml_result=_sample_ml_result(),
+                score_breakdown=sb,
                 url_findings=URLFinding(urls_found_count=0, overall_status="none_found"),
                 company_findings=CompanyFinding(verification_status="unknown", explanation="Unknown."),
                 unknown_pattern_check=UnknownPatternResult("in_distribution", 50, 40, 0.2, 0.0),

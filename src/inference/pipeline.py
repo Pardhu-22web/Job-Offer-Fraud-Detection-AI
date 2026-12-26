@@ -31,7 +31,7 @@ from __future__ import annotations
 import re
 from typing import Mapping
 
-from src.inference.company_verifier import verify_company_identity
+from src.inference.company_verifier import _normalize_domain, verify_company_identity
 from src.inference.domain_constants import (
     is_free_webmail_domain,
     is_third_party_body_domain,
@@ -39,7 +39,7 @@ from src.inference.domain_constants import (
 from src.inference.ml_predictor import HybridMLPredictor
 from src.inference.ood_detector import OODDetector
 from src.inference.risk_assessor import assess_risk
-from src.inference.rule_engine import detect_fraud_signals
+from src.inference.rule_engine import detect_fraud_signals_detailed
 from src.inference.schemas import (
     MAX_MESSAGE_CHARS,
     CompanyFinding,
@@ -112,40 +112,53 @@ def _host_matches_any_reference(host: str, refs: tuple[str, ...]) -> bool:
     return False
 
 
-def _extract_verified_domains_for_company(url_findings: URLFinding) -> tuple[str, ...]:
+def _partition_body_domains_for_company(
+    url_findings: URLFinding,
+    *,
+    primary_domains: frozenset[str] = frozenset(),
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """
-    Collect sanitized non-placeholder body URL and email domains for company
-    verification, excluding known URL shorteners and third-party external
-    platforms (e.g., GitHub, LinkedIn, Docs, Zoom) so unrelated body links do
-    not masquerade as the employer's corporate identity domain.
+    Partition sanitized non-placeholder body URL and email domains into:
+    - `corporate_body_domains`: passed to `verify_company_identity()` for
+      company-domain checks with `"message_body"` provenance.
+    - `excluded_body_domains`: known URL shorteners and third-party external
+      platforms (e.g., GitHub, LinkedIn, Docs, Zoom) recorded solely as
+      `"third_party_external"` provenance without polluting `checked_domains`
+      or triggering company mismatch scoring.
 
-    Explicit `sender_email` and `application_url` values are still passed
-    directly to `verify_company_identity()`, and every body URL continues to be
-    inspected by `analyze_urls()`.
+    Domains already supplied via explicit `sender_email` or `application_url`
+    are skipped here so `analyze_urls()` merging does not falsely attribute
+    them to `"message_body"`. Every body URL continues to be inspected by
+    `analyze_urls()`.
     """
-    out: list[str] = []
-    seen: set[str] = set()
+    corporate: list[str] = []
+    seen_corporate: set[str] = set()
+    excluded: list[str] = []
+    seen_excluded: set[str] = set()
+
+    def _classify(raw_dom: str) -> None:
+        dom = raw_dom.strip().lower().rstrip(".")
+        if not dom or dom in _NON_HOST_PLACEHOLDERS or dom in primary_domains:
+            return
+        if is_third_party_body_domain(dom):
+            if dom not in seen_excluded:
+                seen_excluded.add(dom)
+                excluded.append(dom)
+        elif dom not in seen_corporate:
+            seen_corporate.add(dom)
+            corporate.append(dom)
+
     for item in url_findings.items:
-        dom = item.domain.strip().lower().rstrip(".")
-        if (
-            dom
-            and dom not in _NON_HOST_PLACEHOLDERS
-            and not is_third_party_body_domain(dom)
-            and dom not in seen
-        ):
-            seen.add(dom)
-            out.append(dom)
+        _classify(item.domain)
     for dom in url_findings.email_domains_found:
-        norm = dom.strip().lower().rstrip(".")
-        if (
-            norm
-            and norm not in _NON_HOST_PLACEHOLDERS
-            and not is_third_party_body_domain(norm)
-            and norm not in seen
-        ):
-            seen.add(norm)
-            out.append(norm)
-    return tuple(out)
+        _classify(dom)
+    return tuple(corporate), tuple(excluded)
+
+
+def _extract_verified_domains_for_company(url_findings: URLFinding) -> tuple[str, ...]:
+    """Return body corporate domains eligible for company-domain verification."""
+    corporate, _excluded = _partition_body_domains_for_company(url_findings)
+    return corporate
 
 
 class HybridDetectionPipeline:
@@ -224,6 +237,8 @@ class HybridDetectionPipeline:
                     url_findings=URLFinding(urls_found_count=0, overall_status="none_found"),
                     company_findings=CompanyFinding(
                         verification_status="unknown",
+                        authenticity_status="not_checked",
+                        reference_source_trusted=False,
                         explanation="Unverified: no message or company domain evidence was provided.",
                     ),
                     unknown_pattern_check=UnknownPatternResult(
@@ -264,12 +279,15 @@ class HybridDetectionPipeline:
                     notes=(f"ML predictor failed safely ({type(exc).__name__}).",),
                 )
 
-        # 2. Rule Engine.
+        # 2. Rule Engine (primary signals feed scoring; secondary matches stay explainability-only).
         try:
-            detected_signals: tuple[DetectedSignal, ...] = detect_fraud_signals(req.raw_message)
+            detected_signals, additional_detected_signals = detect_fraud_signals_detailed(
+                req.raw_message
+            )
         except Exception as exc:
             incomplete_components.append(f"rule_engine ({type(exc).__name__})")
             detected_signals = ()
+            additional_detected_signals = ()
 
         # 3. URL Analyzer (runs before Company Verifier for body-domain handoff).
         try:
@@ -297,13 +315,26 @@ class HybridDetectionPipeline:
                     "and were NOT passed as trusted references."
                 )
 
-        extracted_domains = _extract_verified_domains_for_company(url_findings)
+        primary_doms: set[str] = set()
+        if req.sender_email and "@" in req.sender_email:
+            norm_sender = _normalize_domain(req.sender_email)
+            if norm_sender:
+                primary_doms.add(norm_sender)
+        if req.application_url:
+            norm_app = _normalize_domain(req.application_url)
+            if norm_app:
+                primary_doms.add(norm_app)
+        body_domains, excluded_body_domains = _partition_body_domains_for_company(
+            url_findings,
+            primary_domains=frozenset(primary_doms),
+        )
         try:
             company_findings = verify_company_identity(
                 req.claimed_company,
                 sender_email=req.sender_email,
                 application_url=req.application_url,
-                domains=extracted_domains,
+                body_domains=body_domains,
+                excluded_body_domains=excluded_body_domains,
                 reference_domains=operator_refs,
             )
         except Exception as exc:
@@ -312,6 +343,8 @@ class HybridDetectionPipeline:
             company_findings = CompanyFinding(
                 claimed_company=req.claimed_company,
                 verification_status="unknown",
+                authenticity_status="not_checked",
+                reference_source_trusted=False,
                 explanation=f"Unverified: company verification failed safely ({type(exc).__name__}).",
             )
 
@@ -364,6 +397,7 @@ class HybridDetectionPipeline:
         return assess_risk(
             ml_result=ml_result,
             detected_signals=detected_signals,
+            additional_detected_signals=additional_detected_signals,
             url_findings=url_findings,
             company_findings=company_findings,
             unknown_pattern_check=unknown_pattern_check,
