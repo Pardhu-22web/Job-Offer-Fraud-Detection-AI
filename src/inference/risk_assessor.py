@@ -87,6 +87,7 @@ _MEDIUM_URL_FLAGS: frozenset[str] = frozenset(
         "non_ascii_host",
         "encoded_host_chars",
         "excessive_subdomains",
+        "embedded_domain_in_subdomain",
         "double_slash_redirect_pattern",
         "sensitive_query_params",
         "malformed_url",

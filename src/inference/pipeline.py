@@ -32,6 +32,10 @@ import re
 from typing import Mapping
 
 from src.inference.company_verifier import verify_company_identity
+from src.inference.domain_constants import (
+    is_free_webmail_domain,
+    is_third_party_body_domain,
+)
 from src.inference.ml_predictor import HybridMLPredictor
 from src.inference.ood_detector import OODDetector
 from src.inference.risk_assessor import assess_risk
@@ -54,34 +58,6 @@ _NON_HOST_PLACEHOLDERS: frozenset[str] = frozenset(
     {"invalid-url", "oversized-url", "javascript-uri", "data-uri"}
 )
 
-# Conservative free-webmail exclusion for validating operator registry entries
-# without importing private internals from `company_verifier.py`.
-_FREE_WEBMAIL_DOMAINS: frozenset[str] = frozenset(
-    {
-        "gmail.com",
-        "googlemail.com",
-        "yahoo.com",
-        "yahoo.co.in",
-        "yahoo.co.uk",
-        "ymail.com",
-        "outlook.com",
-        "hotmail.com",
-        "live.com",
-        "msn.com",
-        "icloud.com",
-        "me.com",
-        "mac.com",
-        "aol.com",
-        "proton.me",
-        "protonmail.com",
-        "rediffmail.com",
-        "mail.com",
-        "gmx.com",
-        "yandex.com",
-        "fastmail.com",
-    }
-)
-
 
 def _normalize_company_key(name: str) -> str:
     return _WS_RE.sub(" ", name.strip().lower())
@@ -91,9 +67,7 @@ def _is_usable_non_free_domain(domain: str) -> bool:
     cleaned = domain.strip().lower().rstrip(".")
     if not cleaned or "." not in cleaned or " " in cleaned or "/" in cleaned or "@" in cleaned:
         return False
-    if cleaned in _FREE_WEBMAIL_DOMAINS:
-        return False
-    if any(cleaned.endswith(f".{free}") for free in _FREE_WEBMAIL_DOMAINS):
+    if is_free_webmail_domain(cleaned):
         return False
     return True
 
@@ -139,17 +113,36 @@ def _host_matches_any_reference(host: str, refs: tuple[str, ...]) -> bool:
 
 
 def _extract_verified_domains_for_company(url_findings: URLFinding) -> tuple[str, ...]:
-    """Collect sanitized non-placeholder URL and email domains for company verification."""
+    """
+    Collect sanitized non-placeholder body URL and email domains for company
+    verification, excluding known URL shorteners and third-party external
+    platforms (e.g., GitHub, LinkedIn, Docs, Zoom) so unrelated body links do
+    not masquerade as the employer's corporate identity domain.
+
+    Explicit `sender_email` and `application_url` values are still passed
+    directly to `verify_company_identity()`, and every body URL continues to be
+    inspected by `analyze_urls()`.
+    """
     out: list[str] = []
     seen: set[str] = set()
     for item in url_findings.items:
         dom = item.domain.strip().lower().rstrip(".")
-        if dom and dom not in _NON_HOST_PLACEHOLDERS and dom not in seen:
+        if (
+            dom
+            and dom not in _NON_HOST_PLACEHOLDERS
+            and not is_third_party_body_domain(dom)
+            and dom not in seen
+        ):
             seen.add(dom)
             out.append(dom)
     for dom in url_findings.email_domains_found:
         norm = dom.strip().lower().rstrip(".")
-        if norm and norm not in _NON_HOST_PLACEHOLDERS and norm not in seen:
+        if (
+            norm
+            and norm not in _NON_HOST_PLACEHOLDERS
+            and not is_third_party_body_domain(norm)
+            and norm not in seen
+        ):
             seen.add(norm)
             out.append(norm)
     return tuple(out)

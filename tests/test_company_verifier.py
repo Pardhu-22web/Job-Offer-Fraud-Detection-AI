@@ -136,6 +136,29 @@ class TestCompanyVerifier(unittest.TestCase):
         self.assertEqual(res_ref.verification_status, "free_email_for_company")
         self.assertIn("not proof of fraud", res_ref.explanation.lower())
 
+        # Regional consumer webmail providers classify identically as free email (never mismatched)
+        for regional in (
+            "gmail.co.uk",
+            "yahoo.com.au",
+            "outlook.in",
+            "hotmail.co.uk",
+            "protonmail.ch",
+        ):
+            res_reg = verify_company_identity(
+                claimed_company="Kestrel Bio",
+                sender_email=f"hiring@{regional}",
+            )
+            self.assertEqual(res_reg.verification_status, "free_email_for_company", regional)
+            self.assertIn("not proof of fraud", res_reg.explanation.lower())
+
+            res_reg_ref = verify_company_identity(
+                claimed_company="Kestrel Bio",
+                sender_email=f"hiring@{regional}",
+                reference_domains=("kestrelbio.example",),
+            )
+            self.assertEqual(res_reg_ref.verification_status, "free_email_for_company", regional)
+            self.assertIn("not proof of fraud", res_reg_ref.explanation.lower())
+
     def test_unverified_when_missing_malformed_or_non_comparable(self) -> None:
         self.assertEqual(
             verify_company_identity(claimed_company=None, sender_email="hr@acme.com").verification_status,

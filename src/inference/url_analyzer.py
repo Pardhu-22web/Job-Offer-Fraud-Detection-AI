@@ -28,6 +28,11 @@ from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from src.features.text_normalizer import decode_html_entities, strip_html_markup
+from src.inference.domain_constants import (
+    KNOWN_URL_SHORTENERS,
+    MULTIPART_SUFFIXES,
+    is_subdomain_or_exact,
+)
 from src.inference.schemas import (
     DEFAULT_URL_OFFLINE_NOTE,
     MAX_MESSAGE_CHARS,
@@ -92,27 +97,6 @@ _HTML_HREF_RE = re.compile(
     re.IGNORECASE,
 )
 
-_URL_SHORTENERS: frozenset[str] = frozenset(
-    {
-        "bit.ly",
-        "tinyurl.com",
-        "t.co",
-        "goo.gl",
-        "ow.ly",
-        "is.gd",
-        "buff.ly",
-        "cutt.ly",
-        "rb.gy",
-        "rebrand.ly",
-        "shorturl.at",
-        "tiny.cc",
-        "lnkd.in",
-        "s.id",
-        "clck.ru",
-        "bl.ink",
-    }
-)
-
 _SENSITIVE_QUERY_KEYS: frozenset[str] = frozenset(
     {
         "password",
@@ -136,32 +120,10 @@ _SENSITIVE_QUERY_KEYS: frozenset[str] = frozenset(
     }
 )
 
-# Common multi-part public suffixes for accurate subdomain depth counting.
-_MULTIPART_SUFFIXES: frozenset[str] = frozenset(
-    {
-        "co.uk",
-        "org.uk",
-        "ac.uk",
-        "gov.uk",
-        "com.au",
-        "net.au",
-        "org.au",
-        "edu.au",
-        "co.in",
-        "net.in",
-        "org.in",
-        "ac.in",
-        "gov.in",
-        "co.jp",
-        "ne.jp",
-        "or.jp",
-        "com.br",
-        "co.nz",
-        "co.za",
-        "com.sg",
-        "com.mx",
-    }
-)
+# Common single-label TLDs checked strictly as dot-bounded subdomain labels
+# preceded by another label (e.g., `google.com.hr-verify.example`).
+# Excludes common country/role labels like `de`, `in`, `us`, `hr`, `it`, `io`, `ai`.
+_EMBEDDED_SINGLE_TLDS: frozenset[str] = frozenset({"com", "org", "net", "edu", "gov"})
 
 # Common document/code file extensions and prose abbreviations ignored as bare domains.
 _NON_DOMAIN_TLDS: frozenset[str] = frozenset(
@@ -281,10 +243,7 @@ def _detect_host_scripts(host: str) -> set[str]:
 
 
 def _is_shortener(host: str) -> bool:
-    for shortener in _URL_SHORTENERS:
-        if host == shortener or host.endswith(f".{shortener}"):
-            return True
-    return False
+    return is_subdomain_or_exact(host, KNOWN_URL_SHORTENERS)
 
 
 def _subdomain_depth(host: str) -> int:
@@ -294,8 +253,43 @@ def _subdomain_depth(host: str) -> int:
     if len(labels) <= 2:
         return 0
     tail2 = ".".join(labels[-2:])
-    suffix_len = 3 if tail2 in _MULTIPART_SUFFIXES and len(labels) >= 3 else 2
+    suffix_len = 3 if tail2 in MULTIPART_SUFFIXES and len(labels) >= 3 else 2
     return max(0, len(labels) - suffix_len)
+
+
+def _has_embedded_domain_in_subdomain(host: str) -> bool:
+    """
+    Detect domain-like `<name>.<tld>` patterns embedded inside subdomains before
+    the registrable domain (e.g., `google.com.hr-verify.example` or
+    `paypal.co.uk.login-check.example`).
+
+    Uses strict dot-bounded label checks and multipart public-suffix awareness
+    so ordinary labels containing `com` (e.g., `company.acme.example`), leading
+    `com.*` hosts (`com.acme.example`), and legitimate ccTLD sites
+    (`jobs.acme.co.uk`, `www.careers.acme.co.in`) are not flagged.
+    """
+    labels = [lbl for lbl in host.lower().split(".") if lbl]
+    if labels and labels[0] == "www":
+        labels = labels[1:]
+    if len(labels) <= 2:
+        return False
+
+    tail2 = ".".join(labels[-2:])
+    suffix_len = 3 if tail2 in MULTIPART_SUFFIXES and len(labels) >= 3 else 2
+    sub_labels = labels[:-suffix_len]
+    if len(sub_labels) < 2:
+        return False
+
+    for i in range(1, len(sub_labels)):
+        lbl = sub_labels[i]
+        prev_lbl = sub_labels[i - 1]
+        if not prev_lbl or not lbl:
+            continue
+        if lbl in _EMBEDDED_SINGLE_TLDS:
+            return True
+        if i >= 2 and f"{prev_lbl}.{lbl}" in MULTIPART_SUFFIXES and sub_labels[i - 2]:
+            return True
+    return False
 
 
 def _has_sensitive_query_keys(query: str) -> bool:
@@ -585,6 +579,8 @@ def _inspect_single_url(raw_url: str) -> tuple[tuple[Any, ...], URLFindingItem]:
             flags.append("url_shortener")
         if _subdomain_depth(host_ascii) >= 3:
             flags.append("excessive_subdomains")
+        if _has_embedded_domain_in_subdomain(host_ascii):
+            flags.append("embedded_domain_in_subdomain")
         # Ignore `xn--` double hyphens when checking hyphen density.
         non_puny_labels = [lbl[4:] if lbl.startswith("xn--") else lbl for lbl in labels]
         joined_non_puny = ".".join(non_puny_labels)

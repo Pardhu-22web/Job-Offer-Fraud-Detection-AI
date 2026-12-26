@@ -365,6 +365,133 @@ class TestHybridDetectionPipeline(unittest.TestCase):
             self.assertIn("url_shortener", item.flags)
             self.assertIn("do not prove a url is malicious", item.note.lower())
 
+    def test_body_external_links_and_shorteners_do_not_pollute_company_identity(self) -> None:
+        pipe = HybridDetectionPipeline(
+            ml_predictor=_mock_ml(0.0, 0.0),
+            ood_detector=_synth_ood(),
+        )
+
+        # 1. Legitimate developer/social/docs/meeting links in body with matching sender
+        req_social = PredictionRequest(
+            raw_message=(
+                "Hello, Northwind Software is hiring a Python Engineer. Review our SDK at "
+                "https://github.com/northwind-software, our page at "
+                "https://linkedin.com/company/northwind, the JD at "
+                "https://docs.google.com/document/d/123, and our call link https://zoom.us/j/999."
+            ),
+            claimed_company="Northwind Software",
+            sender_email="careers@northwind.example",
+            application_url="https://careers.northwind.example/jobs/1",
+        )
+        res_social = pipe.analyze(req_social)
+        self.assertEqual(res_social.company_findings.verification_status, "plausible_domain_match")
+        self.assertEqual(
+            res_social.company_findings.checked_domains,
+            ("northwind.example", "careers.northwind.example"),
+        )
+        self.assertEqual(res_social.risk_score, 0)
+        # All body links were still inspected by url_analyzer
+        url_domains = {item.domain for item in res_social.url_findings.items}
+        self.assertTrue(
+            {"careers.northwind.example", "github.com", "linkedin.com", "docs.google.com", "zoom.us"}
+            <= url_domains
+        )
+
+        # 2. Body-only shortened URL alongside matching sender flags URL only (no G4+G5 double-count)
+        req_short = PredictionRequest(
+            raw_message=(
+                "Please confirm your interview slot at https://bit.ly/3xExampleJobOffer today."
+            ),
+            claimed_company="Northwind Software",
+            sender_email="hr@northwind.example",
+        )
+        res_short = pipe.analyze(req_short)
+        self.assertEqual(res_short.company_findings.verification_status, "plausible_domain_match")
+        self.assertEqual(res_short.company_findings.checked_domains, ("northwind.example",))
+        self.assertEqual(res_short.url_findings.overall_status, "heuristic_warning")
+        self.assertIn("url_shortener", res_short.url_findings.items[0].flags)
+        self.assertEqual(res_short.risk_score, 2)  # G4=2 only (no G5=7 mismatch)
+
+        # 3. Body-only shortener with NO explicit sender/application URL stays unknown for company
+        res_short_only = pipe.analyze(
+            PredictionRequest(
+                raw_message="Apply via https://bit.ly/3xExampleOnly.",
+                claimed_company="Northwind Software",
+            )
+        )
+        self.assertEqual(res_short_only.company_findings.verification_status, "unknown")
+        self.assertEqual(res_short_only.url_findings.overall_status, "heuristic_warning")
+        self.assertEqual(res_short_only.risk_score, 2)
+
+        # 4. Suspicious unrecognized body-only domain IS still forwarded to company verifier
+        res_susp_body = pipe.analyze(
+            PredictionRequest(
+                raw_message="Complete your application at https://evil-phish-portal.example/apply.",
+                claimed_company="Northwind Software",
+            )
+        )
+        self.assertEqual(res_susp_body.company_findings.verification_status, "mismatched")
+        self.assertIn("evil-phish-portal.example", res_susp_body.company_findings.checked_domains)
+        self.assertEqual(res_susp_body.risk_score, 7)
+
+    def test_embedded_brand_subdomain_and_regional_free_webmail_in_pipeline(self) -> None:
+        pipe_empty = HybridDetectionPipeline(
+            ml_predictor=_mock_ml(0.0, 0.0),
+            ood_detector=_synth_ood(),
+        )
+        # Impersonation subdomain triggers heuristic warning inside existing G4 cap
+        res_imp = pipe_empty.analyze(
+            PredictionRequest(
+                raw_message="Confirm details at our portal below.",
+                claimed_company="Google",
+                sender_email="hr@google-careers-verify.example",
+                application_url="https://google.com.hr-verify.example/accept",
+            )
+        )
+        self.assertEqual(res_imp.url_findings.overall_status, "heuristic_warning")
+        self.assertIn("embedded_domain_in_subdomain", res_imp.url_findings.items[0].flags)
+        self.assertEqual(res_imp.company_findings.verification_status, "mismatched")
+        # Distinct domains: G4=3 (embedded_domain_in_subdomain) + G5=7 (unverified mismatch) = 10
+        self.assertEqual(res_imp.risk_score, 10)
+        self.assertEqual(res_imp.risk_level, "Low")
+
+        # Regional free webmail yields free_email_for_company (0 risk points)
+        for regional in ("outlook.in", "gmail.co.uk", "yahoo.com.au", "hotmail.co.uk", "protonmail.ch"):
+            res_web = pipe_empty.analyze(
+                PredictionRequest(
+                    raw_message="Hello, Kestrel Bio is hiring a Python intern.",
+                    claimed_company="Kestrel Bio",
+                    sender_email=f"hiring@{regional}",
+                )
+            )
+            self.assertEqual(res_web.company_findings.verification_status, "free_email_for_company", regional)
+            self.assertEqual(res_web.risk_score, 0, regional)
+
+        # Operator registry rejects all five regional free-webmail providers
+        pipe_reg = HybridDetectionPipeline(
+            ml_predictor=_mock_ml(0.0, 0.0),
+            ood_detector=_synth_ood(),
+            trusted_reference_domains={
+                "Regional Free Corp": (
+                    "gmail.co.uk",
+                    "yahoo.com.au",
+                    "outlook.in",
+                    "hotmail.co.uk",
+                    "protonmail.ch",
+                )
+            },
+        )
+        res_reg_stripped = pipe_reg.analyze(
+            PredictionRequest(
+                raw_message="Please pay a registration fee of $50 at https://user:pw@bad.example/pay.",
+                claimed_company="Regional Free Corp",
+                sender_email="hr@other.example",
+            )
+        )
+        # All free refs stripped -> untrusted mismatch (G5=7, no bucket -> 57 Medium, NOT 60 High)
+        self.assertEqual(res_reg_stripped.risk_score, 57)
+        self.assertEqual(res_reg_stripped.risk_level, "Medium")
+
 
 if __name__ == "__main__":
     unittest.main()

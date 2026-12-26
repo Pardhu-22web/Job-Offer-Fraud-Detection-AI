@@ -254,6 +254,31 @@ class TestTrustedRegistryLoader(unittest.TestCase):
                 with self.assertRaises(ValueError, msg=dom):
                     load_trusted_reference_registry(p)
 
+    def test_free_webmail_parity_across_registry_verifier_and_pipeline(self) -> None:
+        from src.inference.company_verifier import _is_free_email_domain
+        from src.inference.domain_constants import FREE_WEBMAIL_DOMAINS, is_free_webmail_domain
+        from src.inference.pipeline import _is_usable_non_free_domain
+
+        regional_providers = (
+            "gmail.co.uk",
+            "yahoo.com.au",
+            "outlook.in",
+            "hotmail.co.uk",
+            "protonmail.ch",
+        )
+        for dom in regional_providers:
+            self.assertIn(dom, FREE_WEBMAIL_DOMAINS, dom)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for idx, dom in enumerate(sorted(FREE_WEBMAIL_DOMAINS) + ["mail.outlook.in", "sub.gmail.co.uk"]):
+                self.assertTrue(is_free_webmail_domain(dom), dom)
+                self.assertTrue(_is_free_email_domain(dom), dom)
+                self.assertFalse(_is_usable_non_free_domain(dom), dom)
+                p = Path(tmp) / f"parity_{idx}.json"
+                p.write_text(json.dumps({"Example Corp": [dom]}), encoding="utf-8")
+                with self.assertRaises(ValueError, msg=dom):
+                    load_trusted_reference_registry(p)
+
     def test_fastapi_stack_imports_under_current_python(self) -> None:
         for mod_name in ("fastapi", "uvicorn", "pydantic", "starlette", "httpx"):
             mod = __import__(mod_name)

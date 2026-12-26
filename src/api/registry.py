@@ -28,6 +28,8 @@ import json
 from pathlib import Path
 import re
 
+from src.inference.domain_constants import is_free_webmail_domain
+
 
 DEFAULT_MAX_REGISTRY_BYTES = 1_048_576  # 1 MiB
 DEFAULT_MAX_COMPANIES = 1_000
@@ -38,38 +40,6 @@ MAX_DOMAIN_CHARS = 253
 _WS_RE = re.compile(r"\s+")
 _LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
-
-# Curated consumer/free webmail providers (NOT exhaustive).
-_FREE_WEBMAIL_DOMAINS: frozenset[str] = frozenset(
-    {
-        "gmail.com",
-        "gmail.co.uk",
-        "googlemail.com",
-        "yahoo.com",
-        "yahoo.co.in",
-        "yahoo.co.uk",
-        "yahoo.com.au",
-        "ymail.com",
-        "outlook.com",
-        "outlook.in",
-        "hotmail.com",
-        "hotmail.co.uk",
-        "live.com",
-        "msn.com",
-        "icloud.com",
-        "me.com",
-        "mac.com",
-        "aol.com",
-        "proton.me",
-        "protonmail.com",
-        "protonmail.ch",
-        "rediffmail.com",
-        "mail.com",
-        "gmx.com",
-        "yandex.com",
-        "fastmail.com",
-    }
-)
 
 
 def _normalize_company_key(name: str) -> str:
@@ -114,9 +84,7 @@ def _validate_registry_domain(raw_domain: object) -> str:
         raise ValueError("Trusted registry domain contains invalid hostname labels.")
     if labels[-1].isdigit() or len(labels[-1]) < 2:
         raise ValueError("Trusted registry domain must end with a valid top-level domain label.")
-    if cleaned in _FREE_WEBMAIL_DOMAINS or any(
-        cleaned.endswith(f".{free}") for free in _FREE_WEBMAIL_DOMAINS
-    ):
+    if is_free_webmail_domain(cleaned):
         raise ValueError(
             "Trusted registry must not include free/consumer webmail provider domains."
         )

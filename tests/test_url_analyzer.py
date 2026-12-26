@@ -245,6 +245,48 @@ class TestURLAnalyzerCore(unittest.TestCase):
         idn = analyze_urls("https://xn--bcher-kva.example/jobs")
         self.assertEqual(idn.items[0].flags, ("punycode_idn",))
 
+    def test_embedded_domain_in_subdomain_positive_and_negative_cases(self) -> None:
+        from src.inference.url_analyzer import _has_embedded_domain_in_subdomain
+
+        positives = (
+            "google.com.hr-verify.example",
+            "www.google.com.hr-verify.example",
+            "login.acme.com.evil.example",
+            "paypal.co.uk.login-check.example",
+            "google.com.au.evil.example",
+            "hr.co.in.verify.com.au",
+            "xn--pple-43d.com.evil.example",
+            "login.google.com.evil.co.uk",
+            "brand.org.verify-portal.net",
+        )
+        for host in positives:
+            self.assertTrue(_has_embedded_domain_in_subdomain(host), host)
+            res = analyze_urls(f"https://{host}/apply")
+            self.assertEqual(res.overall_status, "heuristic_warning", host)
+            self.assertIn("embedded_domain_in_subdomain", res.items[0].flags, host)
+            self.assertIn("do not prove a URL is malicious", res.items[0].note)
+
+        negatives = (
+            "jobs.acme.co.uk",
+            "www.careers.acme.co.in",
+            "acme.co.uk",
+            "careers.com.co.uk",
+            "example.com",
+            "com.acme.example",
+            "company.acme.example",
+            "commerce.acme.example",
+            "sub.company.acme.example",
+            "my.com-portal.acme.example",
+            "co.uk.evil.example",
+            "en.acme.com",
+            "a.b.acme.co.uk",
+        )
+        for host in negatives:
+            self.assertFalse(_has_embedded_domain_in_subdomain(host), host)
+            res = analyze_urls(f"https://{host}/apply")
+            self.assertNotIn("embedded_domain_in_subdomain", res.items[0].flags, host)
+            self.assertEqual(res.overall_status, "no_suspicious_indicators", host)
+
     def test_no_network_or_ml_imports(self) -> None:
         src = Path("src/inference/url_analyzer.py").read_text(encoding="utf-8")
         tree = ast.parse(src)

@@ -36,6 +36,10 @@ import unicodedata
 from typing import Iterable
 from urllib.parse import urlsplit
 
+from src.inference.domain_constants import (
+    MULTIPART_SUFFIXES,
+    is_free_webmail_domain,
+)
 from src.inference.schemas import (
     MAX_REFERENCE_DOMAINS,
     MAX_SHORT_TEXT_CHARS,
@@ -50,60 +54,6 @@ MAX_CHECKED_DOMAINS = 50
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 _ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200d\ufeff\u2060]")
 _TOKEN_SPLIT_RE = re.compile(r"[^a-z0-9]+")
-
-# Curated consumer/free webmail providers (excluded from corporate identity proof).
-_FREE_EMAIL_DOMAINS: frozenset[str] = frozenset(
-    {
-        "gmail.com",
-        "googlemail.com",
-        "yahoo.com",
-        "yahoo.co.in",
-        "yahoo.co.uk",
-        "ymail.com",
-        "outlook.com",
-        "hotmail.com",
-        "live.com",
-        "msn.com",
-        "icloud.com",
-        "me.com",
-        "mac.com",
-        "aol.com",
-        "proton.me",
-        "protonmail.com",
-        "rediffmail.com",
-        "mail.com",
-        "gmx.com",
-        "yandex.com",
-        "fastmail.com",
-    }
-)
-
-# Multi-part public suffixes for extracting the registrable domain safely.
-_MULTIPART_SUFFIXES: frozenset[str] = frozenset(
-    {
-        "co.uk",
-        "org.uk",
-        "ac.uk",
-        "gov.uk",
-        "com.au",
-        "net.au",
-        "org.au",
-        "edu.au",
-        "co.in",
-        "net.in",
-        "org.in",
-        "ac.in",
-        "gov.in",
-        "co.jp",
-        "ne.jp",
-        "or.jp",
-        "com.br",
-        "co.nz",
-        "co.za",
-        "com.sg",
-        "com.mx",
-    }
-)
 
 # Legal forms & overly generic descriptors stripped before lexical comparison.
 _GENERIC_COMPANY_WORDS: frozenset[str] = frozenset(
@@ -210,7 +160,7 @@ def _registrable_domain_and_label(domain: str) -> tuple[str, str]:
     if len(labels) <= 2:
         return domain, labels[0]
     tail2 = ".".join(labels[-2:])
-    if tail2 in _MULTIPART_SUFFIXES and len(labels) >= 3:
+    if tail2 in MULTIPART_SUFFIXES and len(labels) >= 3:
         reg = ".".join(labels[-3:])
         return reg, labels[-3]
     reg = ".".join(labels[-2:])
@@ -218,8 +168,7 @@ def _registrable_domain_and_label(domain: str) -> tuple[str, str]:
 
 
 def _is_free_email_domain(domain: str) -> bool:
-    reg, _ = _registrable_domain_and_label(domain)
-    return domain in _FREE_EMAIL_DOMAINS or reg in _FREE_EMAIL_DOMAINS
+    return is_free_webmail_domain(domain)
 
 
 def _matches_trusted_reference(domain: str, reference_domains: frozenset[str]) -> bool:
