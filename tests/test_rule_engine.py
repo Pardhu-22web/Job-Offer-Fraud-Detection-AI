@@ -470,6 +470,129 @@ class TestRuleEngineRedactionDedupAndSafety(unittest.TestCase):
         self.assertNotIn("SecretPassword99", payload)
         self.assertNotIn("482913", payload)
 
+    def test_phase10_4a_f1_credential_theft_adverbs_and_comma_lists(self) -> None:
+        from src.inference.rule_engine import detect_fraud_signals_detailed
+
+        positives = [
+            "Reply with your password.",
+            "Reply immediately with your online banking password.",
+            "Send your account PIN and OTP verification code.",
+            "Please reply promptly with your resume, account PIN, and your 6-digit OTP verification code.",
+            (
+                "Dear Applicant, to complete direct deposit verification for your Payroll Coordinator "
+                "role at Summit Finance (Fictional), please reply immediately with your online banking "
+                "password, account PIN, and the 6-digit OTP verification code sent to your phone so HR "
+                "can activate your salary account today."
+            ),
+        ]
+        for msg in positives:
+            sigs = detect_fraud_signals(msg)
+            self.assertIn("credential_theft", {s.family for s in sigs}, msg)
+
+        # Verify OTP and password/PIN are independently detected on S5 phrasing
+        s5_msg = positives[-1]
+        primary, secondary = detect_fraud_signals_detailed(s5_msg)
+        cred_rules = {s.rule_id for s in primary + secondary if s.family == "credential_theft"}
+        self.assertEqual(cred_rules, {"cred_otp_request", "cred_password_pin_request"})
+
+        # Verify independent detection on "Send your account PIN and OTP verification code."
+        p2, s2 = detect_fraud_signals_detailed("Send your account PIN and OTP verification code.")
+        self.assertEqual(
+            {s.rule_id for s in p2 + s2 if s.family == "credential_theft"},
+            {"cred_otp_request", "cred_password_pin_request"},
+        )
+
+        # Mixed negated-then-affirmative still catches the affirmative OTP request
+        mixed = "Never share your password with anyone, send your OTP 482913 to our HR right now."
+        mixed_sigs = detect_fraud_signals(mixed)
+        self.assertIn("credential_theft", {s.family for s in mixed_sigs})
+        self.assertNotIn("482913", json.dumps([s.to_dict() for s in mixed_sigs]))
+
+        # Negatives: mentions without request, negated comma lists, affirmative-then-negated
+        negatives = [
+            "Your online banking password, account PIN, and OTP verification code are private.",
+            "We never ask for your password, account PIN, or OTP verification code.",
+            "Never reply with your password, account PIN, or 6-digit OTP.",
+            "Please send your resume, not your password or OTP.",
+            "Please provide your cover letter, do not share your OTP with anyone.",
+            "Our onboarding portal asks you to set up a new password after your start date.",
+            "You will use OTP verification inside your own bank app when setting up direct deposit.",
+        ]
+        for msg in negatives:
+            sigs = detect_fraud_signals(msg)
+            self.assertNotIn("credential_theft", {s.family for s in sigs}, msg)
+
+    def test_phase10_4a_f4_pressure_and_off_platform_regressions(self) -> None:
+        # S6 combined urgency + consequence + off-platform + guaranteed role
+        s6 = (
+            "URGENT FINAL NOTICE: You must accept this offer and respond within 2 hours or your "
+            "spot will be permanently forfeited and given to the next candidate immediately. "
+            "Do not tell anyone or delay — confirm right now on WhatsApp or Telegram to lock in "
+            "your guaranteed high-salary role with no interview required."
+        )
+        s6_families = {s.family for s in detect_fraud_signals(s6)}
+        self.assertEqual(
+            s6_families,
+            {"pressure_tactics", "off_platform_contact", "unrealistic_offer"},
+        )
+
+        # P2_upfront_fee OTP-via-WhatsApp-within-2-hours clause
+        p2 = (
+            "Congratulations! You are guaranteed direct selection for a remote internship paying "
+            "$5,000 per week with no interview required. Pay a refundable $50 registration fee "
+            "immediately via transfer and send your 6-digit OTP verification code on WhatsApp "
+            "within 2 hours to confirm your seat."
+        )
+        p2_families = {s.family for s in detect_fraud_signals(p2)}
+        self.assertEqual(
+            p2_families,
+            {
+                "credential_theft",
+                "upfront_payment",
+                "unrealistic_offer",
+                "pressure_tactics",
+                "off_platform_contact",
+            },
+        )
+
+        # Targeted positives
+        self.assertIn(
+            "off_platform_contact",
+            {s.family for s in detect_fraud_signals("Please continue on WhatsApp for onboarding.")},
+        )
+        self.assertIn(
+            "off_platform_contact",
+            {s.family for s in detect_fraud_signals("Reply via Telegram to schedule your interview.")},
+        )
+        self.assertIn(
+            "pressure_tactics",
+            {
+                s.family
+                for s in detect_fraud_signals(
+                    "Respond within 2 hours or your spot will be given to the next candidate."
+                )
+            },
+        )
+        self.assertIn(
+            "pressure_tactics",
+            {
+                s.family
+                for s in detect_fraud_signals("Send your verification code within 2 hours.")
+            },
+        )
+
+        # Targeted negatives (ordinary mentions of deadlines or WhatsApp must NOT flag)
+        negatives = [
+            "Please submit your application within 2 hours of the portal opening.",
+            "Our engineering team works on WhatsApp Business integrations.",
+            "Confirm your interest in our WhatsApp chatbot developer role via our careers portal.",
+            "We will send your confirmation code within 2 hours.",
+            "Do not continue your application on WhatsApp; use our official portal.",
+        ]
+        for msg in negatives:
+            sigs = detect_fraud_signals(msg)
+            self.assertEqual(sigs, (), msg)
+
 
 if __name__ == "__main__":
     unittest.main()

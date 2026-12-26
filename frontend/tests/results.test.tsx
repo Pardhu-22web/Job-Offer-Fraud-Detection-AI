@@ -715,4 +715,41 @@ describe("Phase 9.4 Explainable Results Dashboard", () => {
     expect(screen.getAllByText("Duplicate note.")).toHaveLength(1);
     expect(screen.getByText("Unique note.")).toBeInTheDocument();
   });
+
+  it("pluralizes additional explainability match wording in screen-reader announcement for 0, 1, and multiple", () => {
+    const extra1 = {
+      family: "credential_theft" as const,
+      rule_id: "cred_password_pin_request",
+      severity: "critical" as const,
+      reason: "Requests password.",
+      redacted_evidence: "password [REDACTED]",
+    };
+    const extra2 = {
+      family: "upfront_payment" as const,
+      rule_id: "pay_crypto_or_payment_app",
+      severity: "critical" as const,
+      reason: "Requests gift card.",
+      redacted_evidence: "gift card",
+    };
+
+    const { rerender } = render(
+      <AnalysisResult result={makeResult({ additional_detected_signals: [] })} />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /0 behavioral warning signals detected\.$/i,
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent(/additional explainability/i);
+
+    rerender(<AnalysisResult result={makeResult({ additional_detected_signals: [extra1] })} />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /plus 1 additional explainability match\.$/i,
+    );
+
+    rerender(
+      <AnalysisResult result={makeResult({ additional_detected_signals: [extra1, extra2] })} />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /plus 2 additional explainability matches\.$/i,
+    );
+  });
 });

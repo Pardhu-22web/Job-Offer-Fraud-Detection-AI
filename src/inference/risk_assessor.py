@@ -523,10 +523,20 @@ def assess_risk(
             actions.append(
                 "Do not pay registration, training, security, verification, or equipment fees before employment."
             )
-        if dual_direct_floor_applied:
-            explanation_parts.append(
-                "Both direct abuse families were detected together, meeting the High-risk policy floor (60)."
-            )
+        if dual_direct:
+            if dual_direct_floor_applied:
+                explanation_parts.append(
+                    "Both direct abuse families were detected together, meeting the High-risk policy floor (60)."
+                )
+            else:
+                bucket_note = (
+                    f" Additional non-G1 corroborating evidence: {', '.join(sorted(qualifying_buckets))}."
+                    if qualifying_buckets
+                    else ""
+                )
+                explanation_parts.append(
+                    f"Both direct abuse families were detected together (score {risk_score}/100, High risk).{bucket_note}"
+                )
         elif risk_level == "High":
             explanation_parts.append(
                 "Corroborated by at least two provenance-distinct non-G1 evidence buckets "

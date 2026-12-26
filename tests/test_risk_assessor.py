@@ -665,6 +665,47 @@ class TestRiskAssessorScoringAndBoundaries(unittest.TestCase):
         assert r_short.score_breakdown is not None
         self.assertEqual(r_short.score_breakdown.groups[5].points, 0)
 
+    def test_dual_direct_without_floor_explanation_matches_actual_buckets(self) -> None:
+        # G1=45 (dual direct) + G2=8 (1 qualifying bucket) + G3=13 + G4=2 + G5=7 = 75 High (no floor)
+        r_dual = assess_risk(
+            ml_result=_ml(0.8, 0.5),
+            detected_signals=(
+                _sig("credential_theft", "cred_otp_request", "critical"),
+                _sig("upfront_payment", "pay_pre_employment_fee", "critical"),
+                _sig("unrealistic_offer", "offer_guaranteed_selection", "high"),
+            ),
+            url_findings=_url_with_flags("pay-confirm.example", ("insecure_http",)),
+            company_findings=_company("mismatched", ("pay-confirm.example",)),
+            unknown_pattern_check=_ood("in_distribution"),
+            reference_source_trusted=False,
+        )
+        self.assertEqual(r_dual.risk_level, "High")
+        self.assertEqual(r_dual.risk_score, 75)
+        exp = r_dual.explanation
+        self.assertIn("Both direct abuse families were detected together", exp)
+        self.assertNotIn("at least two provenance-distinct non-G1 evidence buckets", exp)
+        self.assertIn("message_text_tactics", exp)
+        assert r_dual.score_breakdown is not None
+        self.assertEqual(r_dual.score_breakdown.final_score, 75)
+        self.assertEqual(r_dual.score_breakdown.policy_adjustment, 0)
+
+        # Dual direct with 0 qualifying buckets and raw_total >= 60 via ML only (45 + 16 = 61)
+        r_dual_ml_only = assess_risk(
+            ml_result=_ml(0.8, 0.8),
+            detected_signals=(
+                _sig("credential_theft", "cred_otp_request", "critical"),
+                _sig("upfront_payment", "pay_pre_employment_fee", "critical"),
+            ),
+            url_findings=URLFinding(urls_found_count=0, overall_status="none_found"),
+            company_findings=_company("unknown"),
+            unknown_pattern_check=_ood("in_distribution"),
+        )
+        self.assertEqual(r_dual_ml_only.risk_level, "High")
+        self.assertEqual(r_dual_ml_only.risk_score, 61)
+        self.assertIn("Both direct abuse families were detected together", r_dual_ml_only.explanation)
+        self.assertNotIn("at least two provenance-distinct", r_dual_ml_only.explanation)
+        self.assertNotIn("Additional non-G1 corroborating evidence", r_dual_ml_only.explanation)
+
 
 if __name__ == "__main__":
     unittest.main()

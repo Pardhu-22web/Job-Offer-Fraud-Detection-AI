@@ -129,6 +129,12 @@ _SUBCLAUSE_DISCLAIMER_RE = re.compile(
 )
 
 
+_CRED_LIST_VERB_RE = re.compile(
+    r"(?i)\b(?:share|send|provide|enter|submit|forward|reply(?:\s+[a-z]+){0,2}\s+with|"
+    r"verify|confirm|give|type|read)\b"
+)
+
+
 @dataclass(frozen=True)
 class RuleSpec:
     rule_id: str
@@ -139,6 +145,7 @@ class RuleSpec:
     check_negation: bool = True
     check_disclaimer: bool = True
     per_subclause: bool = True
+    list_pattern: Pattern[str] | None = None
 
 
 # Bounded, linear-time regexes (no nested quantifiers, bounded gaps).
@@ -151,8 +158,15 @@ RULES: tuple[RuleSpec, ...] = (
         family="credential_theft",
         severity="critical",
         pattern=re.compile(
-            r"(?i)\b(?:share|send|provide|enter|submit|forward|reply\s+with|verify|confirm|give|type|read)\b"
+            r"(?i)\b(?:share|send|provide|enter|submit|forward|reply(?:\s+[a-z]+){0,2}\s+with|verify|confirm|give|type|read)\b"
             r"[^,;:\n—–]{0,40}\b(?:otp|o[\s.-]+t[\s.-]+p\.?|one[\s-]time\s+(?:password|passcode|pin|code)|"
+            r"2fa\s+code|mfa\s+code|verification\s+code|security\s+code|"
+            r"\d[\s-]?digit\s+(?:verification\s+|security\s+|login\s+|sms\s+)?code|"
+            r"code\s+sent\s+to\s+your\s+(?:phone|mobile|email|number))(?!\w)"
+        ),
+        list_pattern=re.compile(
+            r"(?i)\b(?:share|send|provide|enter|submit|forward|reply(?:\s+[a-z]+){0,2}\s+with|verify|confirm|give|type|read)\b"
+            r"[^;:\n—–]{0,110}\b(?:otp|o[\s.-]+t[\s.-]+p\.?|one[\s-]time\s+(?:password|passcode|pin|code)|"
             r"2fa\s+code|mfa\s+code|verification\s+code|security\s+code|"
             r"\d[\s-]?digit\s+(?:verification\s+|security\s+|login\s+|sms\s+)?code|"
             r"code\s+sent\s+to\s+your\s+(?:phone|mobile|email|number))(?!\w)"
@@ -164,8 +178,14 @@ RULES: tuple[RuleSpec, ...] = (
         family="credential_theft",
         severity="critical",
         pattern=re.compile(
-            r"(?i)\b(?:share|send|provide|enter|submit|forward|reply\s+with|give|confirm)\b"
-            r"[^,;:\n]{0,40}\b(?:passwords?|passwd|passcode|atm\s+pin|"
+            r"(?i)\b(?:share|send|provide|enter|submit|forward|reply(?:\s+[a-z]+){0,2}\s+with|give|confirm)\b"
+            r"[^,;:\n]{0,40}\b(?:passwords?|passwd|passcode|atm\s+pin|account\s+pin|security\s+pin|"
+            r"bank(?:ing)?\s+(?:login|password|credentials|pin)|login\s+credentials|"
+            r"netbanking\s+password|cvv|cvc)\b"
+        ),
+        list_pattern=re.compile(
+            r"(?i)\b(?:share|send|provide|enter|submit|forward|reply(?:\s+[a-z]+){0,2}\s+with|give|confirm)\b"
+            r"[^;:\n]{0,110}\b(?:passwords?|passwd|passcode|atm\s+pin|account\s+pin|security\s+pin|"
             r"bank(?:ing)?\s+(?:login|password|credentials|pin)|login\s+credentials|"
             r"netbanking\s+password|cvv|cvc)\b"
         ),
@@ -176,8 +196,13 @@ RULES: tuple[RuleSpec, ...] = (
         family="credential_theft",
         severity="high",
         pattern=re.compile(
-            r"(?i)\b(?:share|send|provide|reply\s+with|give|forward)\b"
+            r"(?i)\b(?:share|send|provide|reply(?:\s+[a-z]+){0,2}\s+with|give|forward)\b"
             r"[^,;:\n]{0,40}\b(?:debit\s+card|credit\s+card|card\s+number|"
+            r"social\s+security\s+number|ssn|aadhaar\s+(?:otp|number)|pan\s+card\s+pin)\b"
+        ),
+        list_pattern=re.compile(
+            r"(?i)\b(?:share|send|provide|reply(?:\s+[a-z]+){0,2}\s+with|give|forward)\b"
+            r"[^;:\n]{0,110}\b(?:debit\s+card|credit\s+card|card\s+number|"
             r"social\s+security\s+number|ssn|aadhaar\s+(?:otp|number)|pan\s+card\s+pin)\b"
         ),
         reason="Requests sensitive financial card or government identity credentials in a recruitment message.",
@@ -285,7 +310,8 @@ RULES: tuple[RuleSpec, ...] = (
         pattern=re.compile(
             r"(?i)(?:"
             r"\bfailure\s+to\s+(?:pay|respond|verify|submit)\s+(?:immediately|within)\b"
-            r"|\byour\s+(?:offer|slot|position|seat|application)\s+will\s+be\s+"
+            r"|\byour\s+(?:offer|slot|spot|position|seat|application)\s+will\s+be\s+"
+            r"(?:permanently\s+|immediately\s+)?"
             r"(?:revoked|cancelled|canceled|forfeited|terminated|reassigned)\s+"
             r"(?:unless|if\s+you\s+do\s+not|if\s+not)\b"
             r"|\bact\s+now\s+or\s+lose\s+(?:your|this)\s+(?:offer|slot|spot|position|job)\b"
@@ -301,12 +327,12 @@ RULES: tuple[RuleSpec, ...] = (
             r"(?i)(?:"
             r"\b(?:within\s+(?:the\s+next\s+)?(?:\d{1,2}\s*(?:min|mins|minutes?|hrs?|hours?)|24\s*hours?)|"
             r"before\s+midnight|right\s+now)\b.{0,45}"
-            r"\b(?:pay|deposit|transfer|share\s+(?:your\s+)?(?:otp|o[\s.-]+t[\s.-]+p\.?|pin|password)|"
-            r"send\s+(?:the\s+)?(?:your\s+)?(?:fee|money|otp|o[\s.-]+t[\s.-]+p\.?|pin|password)|"
-            r"lose|forfeit|expire|revoked|cancelled|canceled|disqualified|given\s+to\s+another)(?!\w)"
-            r"|\b(?:pay|deposit|transfer|share\s+(?:your\s+)?(?:otp|o[\s.-]+t[\s.-]+p\.?|pin|password)|"
-            r"send\s+(?:the\s+)?(?:your\s+)?(?:fee|money|otp|o[\s.-]+t[\s.-]+p\.?|pin|password))(?!\w)"
-            r".{0,45}\b(?:within\s+(?:the\s+next\s+)?(?:\d{1,2}\s*(?:min|mins|minutes?|hrs?|hours?)|24\s*hours?)|"
+            r"\b(?:pay|deposit|transfer|share\s+(?:your\s+)?(?:\d[\s-]?digit\s+)?(?:verification\s+|security\s+)?(?:otp|o[\s.-]+t[\s.-]+p\.?|pin|password|verification\s+code|security\s+code)|"
+            r"send\s+(?:the\s+)?(?:your\s+)?(?:\d[\s-]?digit\s+)?(?:fee|money|otp|o[\s.-]+t[\s.-]+p\.?|pin|password|verification\s+code|security\s+code)|"
+            r"lose|forfeit(?:ed)?|expire|revoked|cancelled|canceled|disqualified|given\s+to\s+(?:another|the\s+next\s+candidate))(?!\w)"
+            r"|\b(?:pay|deposit|transfer|share\s+(?:your\s+)?(?:\d[\s-]?digit\s+)?(?:verification\s+|security\s+)?(?:otp|o[\s.-]+t[\s.-]+p\.?|pin|password|verification\s+code|security\s+code)|"
+            r"send\s+(?:the\s+)?(?:your\s+)?(?:\d[\s-]?digit\s+)?(?:fee|money|otp|o[\s.-]+t[\s.-]+p\.?|pin|password|verification\s+code|security\s+code))(?!\w)"
+            r".{0,60}\b(?:within\s+(?:the\s+next\s+)?(?:\d{1,2}\s*(?:min|mins|minutes?|hrs?|hours?)|24\s*hours?)|"
             r"before\s+midnight|right\s+now|immediately\s+or\s+lose)\b"
             r")"
         ),
@@ -320,7 +346,9 @@ RULES: tuple[RuleSpec, ...] = (
         pattern=re.compile(
             r"(?i)(?:"
             r"\b(?:contact|message|text|ping|reach|connect|dm|chat\s+with|interview|"
-            r"send\s+(?:your\s+)?(?:details|resume|cv|documents?|payment|fee))\b"
+            r"confirm|reply|respond|continue|"
+            r"send\s+(?:your\s+)?(?:\d[\s-]?digit\s+)?(?:details|resume|cv|documents?|payment|fee|"
+            r"otp|o[\s.-]+t[\s.-]+p\.?|verification\s+code|security\s+code|pin|password))\b"
             r".{0,45}\b(?:on|via|through|over|at)\s+"
             r"(?:whatsapp|telegram|signal|hangouts|kik|wickr|zangi|wechat)\b"
             r"|\b(?:whatsapp|telegram|signal|hangouts|kik|wickr|zangi|wechat)\s+"
@@ -543,6 +571,49 @@ def detect_fraud_signals_detailed(
                 subclause_targets.append((pos, len(clause), piece))
                 subclause_starts.append(pos)
 
+        # Precompute bounded comma-list spans anchored on non-negated credential verbs
+        # so lists like "reply immediately with your password, account PIN, and OTP"
+        # keep negation isolation intact for unrelated clauses.
+        comma_list_spans: list[tuple[int, int, int, str]] = []
+        for idx, (sc_start, sc_end, sc_text) in enumerate(subclause_targets):
+            if _SUBCLAUSE_DISCLAIMER_RE.search(sc_text):
+                continue
+            verb_match = _CRED_LIST_VERB_RE.search(sc_text)
+            if not verb_match:
+                continue
+            if _is_negated_or_disclaimer(
+                clause=clause,
+                match_start=sc_start + verb_match.start(),
+                match_end=sc_start + verb_match.end(),
+                check_negation=True,
+                check_disclaimer=True,
+                subclause_bounds=(sc_start, sc_end),
+                check_header=False,
+            ):
+                continue
+            prev_end = sc_end
+            last_end = sc_end
+            joined_count = 0
+            for j in range(idx + 1, len(subclause_targets)):
+                if joined_count >= 3:
+                    break
+                next_start, next_end, next_text = subclause_targets[j]
+                if clause[prev_end:next_start].strip() != ",":
+                    break
+                if next_end - sc_start > 260:
+                    break
+                if (
+                    _LOCAL_NEGATION_RE.search(next_text)
+                    or _SUBCLAUSE_DISCLAIMER_RE.search(next_text)
+                    or _CRED_LIST_VERB_RE.search(next_text)
+                ):
+                    break
+                prev_end = next_end
+                last_end = next_end
+                joined_count += 1
+            if joined_count > 0:
+                comma_list_spans.append((sc_start, sc_end, last_end, clause[sc_start:last_end]))
+
         for rule in RULES:
             if rule.per_subclause:
                 search_targets = subclause_targets
@@ -606,6 +677,49 @@ def detect_fraud_signals_detailed(
                     break
                 if matched:
                     break
+
+            if not matched and rule.list_pattern is not None and comma_list_spans:
+                for span_start, anchor_end, _span_end, span_text in comma_list_spans:
+                    for match in rule.list_pattern.finditer(span_text):
+                        abs_start = span_start + match.start()
+                        abs_end = span_start + match.end()
+                        if _is_negated_or_disclaimer(
+                            clause=clause,
+                            match_start=abs_start,
+                            match_end=abs_end,
+                            check_negation=rule.check_negation,
+                            check_disclaimer=rule.check_disclaimer,
+                            subclause_bounds=(span_start, anchor_end),
+                            check_header=False,
+                        ):
+                            continue
+                        if redacted_clause_cache is None:
+                            redacted_clause_cache = _redact_full_clause(clause)
+                        mid = (abs_start + abs_end) / 2.0
+                        ratio = mid / len(clause) if clause else 0.5
+                        evidence = _slice_on_word_boundaries(
+                            redacted_clause_cache,
+                            max_chars=MAX_EVIDENCE_CHARS,
+                            anchor_ratio=ratio,
+                        )
+                        candidate = DetectedSignal(
+                            family=rule.family,
+                            rule_id=rule.rule_id,
+                            severity=rule.severity,
+                            reason=rule.reason,
+                            redacted_evidence=evidence,
+                        )
+                        rule_key = (rule.family, rule.rule_id)
+                        existing_rule = best_by_rule.get(rule_key)
+                        if existing_rule is None or (
+                            _SEVERITY_RANK[candidate.severity]
+                            > _SEVERITY_RANK[existing_rule.severity]
+                        ):
+                            best_by_rule[rule_key] = candidate
+                        matched = True
+                        break
+                    if matched:
+                        break
 
     # Select primary signal per family preserving exact legacy `RULES` order on
     # equal-severity ties (first highest-severity match wins).

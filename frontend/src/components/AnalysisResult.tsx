@@ -41,7 +41,9 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
     `Analysis complete. ${riskLabel}. Heuristic risk score ${result.risk_score} out of 100. ` +
     `Authenticity verification: ${authLabel}. ` +
     `${signalCount} behavioral warning ${signalCount === 1 ? "signal" : "signals"} detected` +
-    (additionalCount > 0 ? `, plus ${additionalCount} additional explainability match.` : ".");
+    (additionalCount > 0
+      ? `, plus ${additionalCount} additional explainability ${additionalCount === 1 ? "match" : "matches"}.`
+      : ".");
 
   return (
     <div
