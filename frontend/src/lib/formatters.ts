@@ -4,7 +4,10 @@
  */
 
 import type {
+  AuthenticityDetailStatus,
   CompanyVerificationStatus,
+  DomainProvenanceCategory,
+  DomainProvenanceSource,
   MLStatus,
   ModelAgreement,
   PatternStatus,
@@ -138,6 +141,114 @@ export const COMPANY_STATUS_META: Record<
     className: "border-slate-300 bg-slate-100 text-slate-800",
     summaryNote:
       "Insufficient domain or company evidence to verify identity offline.",
+  },
+};
+
+export const AUTHENTICITY_STATUS_META: Record<
+  AuthenticityDetailStatus,
+  {
+    label: string;
+    symbol: string;
+    className: string;
+    shortNote: string;
+    trustedLabel: string;
+  }
+> = {
+  verified_trusted_reference: {
+    label: "Verified trusted reference",
+    symbol: "✓",
+    className: "border-sky-300 bg-sky-50 text-sky-900",
+    shortNote:
+      "Matched an operator-configured trusted reference domain offline. This does not prove sender ownership, SPF/DKIM validity, or that the individual offer is genuine.",
+    trustedLabel: "Checked against operator trusted reference",
+  },
+  trusted_reference_conflict: {
+    label: "Trusted reference conflict",
+    symbol: "■",
+    className: "border-rose-300 bg-rose-50 text-rose-950",
+    shortNote:
+      "Observed corporate domain conflicts with the operator-configured trusted reference list. Treat this conflict seriously even when behavioral fraud risk is Low.",
+    trustedLabel: "Conflicts with operator trusted reference",
+  },
+  possible_lexical_match: {
+    label: "Possible lexical match",
+    symbol: "○",
+    className: "border-slate-300 bg-slate-100 text-slate-800",
+    shortNote:
+      "Domain spelling resembles the claimed company name, but it was NOT verified against a trusted reference. A similar name does not prove the sender works for that company.",
+    trustedLabel: "No trusted reference — lexical similarity only",
+  },
+  unverified_lexical_mismatch: {
+    label: "Unverified lexical mismatch",
+    symbol: "▲",
+    className: "border-amber-300 bg-amber-50 text-amber-950",
+    shortNote:
+      "Corporate domain looks unrelated to the claimed company name and no trusted reference confirmed it. Third-party recruiters or subsidiaries are possible; verify independently.",
+    trustedLabel: "No trusted reference available",
+  },
+  free_email_provider: {
+    label: "Free email provider",
+    symbol: "▲",
+    className: "border-amber-300 bg-amber-50 text-amber-950",
+    shortNote:
+      "Only a consumer/free email provider was observed for a claimed company. Free email alone is unverified — not proof of fraud.",
+    trustedLabel: "Consumer email cannot prove corporate identity",
+  },
+  insufficient_information: {
+    label: "Insufficient information",
+    symbol: "?",
+    className: "border-slate-300 bg-slate-100 text-slate-800",
+    shortNote:
+      "Not enough valid domain or comparable company-name information was available to assess authenticity offline.",
+    trustedLabel: "Cannot verify offline",
+  },
+  not_checked: {
+    label: "Not checked",
+    symbol: "◌",
+    className: "border-slate-300 bg-slate-100 text-slate-800",
+    shortNote:
+      "No claimed company name was provided, or the company check could not run. Missing verification is never proof of legitimacy or fraud.",
+    trustedLabel: "Not checked",
+  },
+};
+
+export const DOMAIN_PROVENANCE_SOURCE_LABELS: Record<DomainProvenanceSource, string> = {
+  sender_email: "Sender email",
+  application_url: "Application URL",
+  message_body: "Message body",
+};
+
+export const DOMAIN_PROVENANCE_CATEGORY_META: Record<
+  DomainProvenanceCategory,
+  { label: string; className: string }
+> = {
+  trusted_match: {
+    label: "Trusted match",
+    className: "border-sky-300 bg-sky-50 text-sky-900",
+  },
+  conflict_trusted_reference: {
+    label: "Trusted conflict",
+    className: "border-rose-300 bg-rose-50 text-rose-950",
+  },
+  possible_lexical_match: {
+    label: "Unverified lexical match",
+    className: "border-slate-300 bg-slate-100 text-slate-800",
+  },
+  unverified_mismatch: {
+    label: "Unverified mismatch",
+    className: "border-amber-300 bg-amber-50 text-amber-950",
+  },
+  free_email: {
+    label: "Free email provider",
+    className: "border-amber-300 bg-amber-50 text-amber-950",
+  },
+  third_party_external: {
+    label: "External third party",
+    className: "border-slate-300 bg-slate-50 text-slate-700",
+  },
+  unassessed: {
+    label: "Unknown / unassessed",
+    className: "border-slate-300 bg-slate-100 text-slate-700",
   },
 };
 

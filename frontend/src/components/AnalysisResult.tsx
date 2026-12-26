@@ -1,10 +1,16 @@
 import { useEffect, useRef } from "react";
-import { RISK_LEVEL_META } from "../lib/formatters";
+import {
+  AUTHENTICITY_STATUS_META,
+  COMPANY_STATUS_META,
+  RISK_LEVEL_META,
+} from "../lib/formatters";
 import type { AnalyzeResponse } from "../types/api";
+import { AuthenticitySummaryCard } from "./AuthenticitySummaryCard";
 import { CompanyFindingCard } from "./CompanyFindingCard";
 import { MLDetailsPanel } from "./MLDetailsPanel";
 import { RecommendedActions } from "./RecommendedActions";
 import { RiskSummaryCard } from "./RiskSummaryCard";
+import { ScoreBreakdown } from "./ScoreBreakdown";
 import { SignalsList } from "./SignalsList";
 import { URLFindingsCard } from "./URLFindingsCard";
 import { UncertaintyNotice } from "./UncertaintyNotice";
@@ -22,7 +28,20 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
 
   const riskLabel = RISK_LEVEL_META[result.risk_level].label;
   const signalCount = result.detected_signals.length;
-  const announcement = `Analysis complete. ${riskLabel}. Heuristic risk score ${result.risk_score} out of 100. ${signalCount} behavioral warning ${signalCount === 1 ? "signal" : "signals"} detected.`;
+  const additionalCount = result.additional_detected_signals?.length ?? 0;
+  const authLabel = result.company_findings.authenticity_status
+    ? AUTHENTICITY_STATUS_META[result.company_findings.authenticity_status].label
+    : COMPANY_STATUS_META[result.company_findings.verification_status].label;
+
+  const isLowRiskWithTrustedConflict =
+    result.risk_level === "Low" &&
+    result.company_findings.authenticity_status === "trusted_reference_conflict";
+
+  const announcement =
+    `Analysis complete. ${riskLabel}. Heuristic risk score ${result.risk_score} out of 100. ` +
+    `Authenticity verification: ${authLabel}. ` +
+    `${signalCount} behavioral warning ${signalCount === 1 ? "signal" : "signals"} detected` +
+    (additionalCount > 0 ? `, plus ${additionalCount} additional explainability match.` : ".");
 
   return (
     <div
@@ -35,27 +54,62 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
         {announcement}
       </p>
 
-      <RiskSummaryCard
-        riskLevel={result.risk_level}
-        riskScore={result.risk_score}
-        riskScoreNote={result.risk_score_note}
-        explanation={result.explanation}
-      />
-
-      <RecommendedActions actions={result.recommended_user_actions} />
-
-      <SignalsList signals={result.detected_signals} />
-
+      {/* 1. At-a-glance Dual-Pillar Assessment */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <URLFindingsCard urlFindings={result.url_findings} />
-        <CompanyFindingCard companyFindings={result.company_findings} />
+        <RiskSummaryCard
+          riskLevel={result.risk_level}
+          riskScore={result.risk_score}
+          riskScoreNote={result.risk_score_note}
+          explanation={result.explanation}
+        />
+        <AuthenticitySummaryCard companyFindings={result.company_findings} />
       </div>
 
+      {/* Prominent banner when Low Fraud Risk masks a trusted-reference domain conflict */}
+      {isLowRiskWithTrustedConflict ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-950"
+        >
+          <p className="font-semibold">
+            <span aria-hidden="true" className="mr-1.5">
+              ■
+            </span>
+            Important: Domain conflicts with operator trusted reference despite Low fraud risk
+          </p>
+          <p className="mt-1 text-rose-900">
+            No strong behavioral scam demands were detected, so the heuristic risk score stayed Low
+            — however, the observed corporate domain does not match the trusted reference list. Do
+            not treat this offer as verified; confirm through the employer&apos;s official website.
+          </p>
+        </div>
+      ) : null}
+
+      {/* 2. Fraud Risk Score Breakdown (reconciled G1–G6) */}
+      <ScoreBreakdown breakdown={result.score_breakdown} />
+
+      {/* 3. Recommended Next Steps */}
+      <RecommendedActions actions={result.recommended_user_actions} />
+
+      {/* 4. Behavioral Signals + Additional Explainability-Only Matches */}
+      <SignalsList
+        signals={result.detected_signals}
+        additionalSignals={result.additional_detected_signals}
+      />
+
+      {/* 5. URL & Domain Evidence */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <CompanyFindingCard companyFindings={result.company_findings} />
+        <URLFindingsCard urlFindings={result.url_findings} />
+      </div>
+
+      {/* 6. Unknown Information & Uncertainty */}
       <UncertaintyNotice
         unknownPatternCheck={result.unknown_pattern_check}
         uncertaintyNotes={result.uncertainty_notes}
       />
 
+      {/* 7. Collapsed Technical ML Model Details */}
       <MLDetailsPanel mlResult={result.ml_result} />
     </div>
   );

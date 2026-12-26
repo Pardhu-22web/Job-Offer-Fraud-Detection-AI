@@ -6,11 +6,25 @@ interface UncertaintyNoticeProps {
   uncertaintyNotes: string[];
 }
 
+function dedupeNotes(items: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of items) {
+    const cleaned = raw.trim();
+    if (cleaned && !seen.has(cleaned)) {
+      seen.add(cleaned);
+      out.push(cleaned);
+    }
+  }
+  return out;
+}
+
 export function UncertaintyNotice({
   unknownPatternCheck,
   uncertaintyNotes,
 }: UncertaintyNoticeProps) {
   const statusMeta = PATTERN_STATUS_META[unknownPatternCheck.status];
+  const combinedNotes = dedupeNotes([...unknownPatternCheck.notes, ...uncertaintyNotes]);
 
   return (
     <section
@@ -19,7 +33,7 @@ export function UncertaintyNotice({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="uncertainty-notice-heading" className="text-sm font-semibold text-slate-900">
-          Familiarity &amp; Uncertainty Notes
+          Unknown Information &amp; Uncertainty
         </h3>
         <span
           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
@@ -35,6 +49,15 @@ export function UncertaintyNotice({
         <strong className="font-semibold text-slate-900">0 risk points</strong> and does not
         independently indicate fraud.
       </p>
+
+      <div className="mt-3 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-700">
+        <p className="font-semibold text-slate-900">What could not be checked offline</p>
+        <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px]">
+          <li>Live website ownership, SSL/TLS certificates, or linked page contents.</li>
+          <li>Email header authenticity (SPF, DKIM, DMARC) or sender mailbox ownership.</li>
+          <li>Individual recruiter employment status or company hiring authorization.</li>
+        </ul>
+      </div>
 
       <dl className="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-3 text-xs sm:grid-cols-4">
         <div className="min-w-0">
@@ -63,15 +86,10 @@ export function UncertaintyNotice({
         </div>
       </dl>
 
-      {unknownPatternCheck.notes.length > 0 || uncertaintyNotes.length > 0 ? (
+      {combinedNotes.length > 0 ? (
         <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-slate-700">
-          {unknownPatternCheck.notes.map((note, idx) => (
-            <li key={`pattern-${idx}`} className="break-words [overflow-wrap:anywhere]">
-              {note}
-            </li>
-          ))}
-          {uncertaintyNotes.map((note, idx) => (
-            <li key={`uncertainty-${idx}`} className="break-words [overflow-wrap:anywhere]">
+          {combinedNotes.map((note, idx) => (
+            <li key={`note-${idx}`} className="break-words [overflow-wrap:anywhere]">
               {note}
             </li>
           ))}

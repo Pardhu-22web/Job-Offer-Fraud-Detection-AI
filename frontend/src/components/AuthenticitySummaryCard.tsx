@@ -1,0 +1,67 @@
+import { AUTHENTICITY_STATUS_META, COMPANY_STATUS_META } from "../lib/formatters";
+import type { CompanyFindingResponse } from "../types/api";
+
+interface AuthenticitySummaryCardProps {
+  companyFindings: CompanyFindingResponse;
+}
+
+export function AuthenticitySummaryCard({ companyFindings }: AuthenticitySummaryCardProps) {
+  const detailStatus = companyFindings.authenticity_status ?? null;
+  const meta = detailStatus
+    ? AUTHENTICITY_STATUS_META[detailStatus]
+    : null;
+  const legacyMeta = COMPANY_STATUS_META[companyFindings.verification_status];
+
+  const badgeLabel = meta ? meta.label : legacyMeta.label;
+  const badgeSymbol = meta ? meta.symbol : legacyMeta.symbol;
+  // Never style unverified lexical mismatch in red; reserve rose strictly for trusted conflicts.
+  const badgeClass = meta
+    ? meta.className
+    : companyFindings.verification_status === "mismatched"
+      ? "border-amber-300 bg-amber-50 text-amber-950"
+      : legacyMeta.className;
+  const note = meta ? meta.shortNote : legacyMeta.summaryNote;
+  const registryText =
+    meta
+      ? meta.trustedLabel
+      : companyFindings.reference_source_trusted
+        ? "Checked against operator trusted reference"
+        : "No trusted operator reference available";
+
+  return (
+    <section
+      aria-labelledby="authenticity-summary-heading"
+      className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+          Pillar B — Authenticity Verification
+        </p>
+      </div>
+      <h2 id="authenticity-summary-heading" className="mt-1 text-base font-semibold text-slate-900">
+        Company &amp; Sender Identity
+      </h2>
+
+      <div className="mt-3">
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold ${badgeClass}`}
+        >
+          <span aria-hidden="true">{badgeSymbol}</span>
+          <span>{badgeLabel}</span>
+        </span>
+      </div>
+
+      <p className="mt-2.5 text-xs font-medium text-slate-700">{registryText}</p>
+      <p className="mt-1 text-xs text-slate-600">
+        Claimed company:{" "}
+        <span className="break-words font-medium text-slate-900 [overflow-wrap:anywhere]">
+          {companyFindings.claimed_company ?? "Not provided"}
+        </span>
+      </p>
+
+      <p className="mt-3 break-words text-xs leading-relaxed text-slate-700 [overflow-wrap:anywhere]">
+        {note}
+      </p>
+    </section>
+  );
+}

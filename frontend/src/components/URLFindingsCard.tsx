@@ -86,9 +86,8 @@ export function URLFindingsCard({ urlFindings }: URLFindingsCardProps) {
       )}
 
       <p className="mt-3 border-t border-slate-100 pt-2.5 text-[11px] text-slate-600">
-        Offline heuristic inspection only — extracted domains are displayed as inert text and are
-        never opened or checked against live reputation services. Lack of warnings is not proof of
-        legitimacy.
+        Offline structural inspection only — links are inert text and are never visited or checked
+        against live reputation services.
       </p>
     </section>
   );

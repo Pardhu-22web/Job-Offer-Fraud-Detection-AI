@@ -245,7 +245,7 @@ describe("Phase 9.3 UI & hooks", () => {
 
     resolveAnalyze(jsonResponse(makeAnalysis(), 200));
     await waitFor(() => {
-      expect(screen.getByText(/risk assessment summary/i)).toBeInTheDocument();
+      expect(screen.getByText(/pillar a — fraud risk/i)).toBeInTheDocument();
     });
 
     // Zero browser persistence
@@ -255,7 +255,7 @@ describe("Phase 9.3 UI & hooks", () => {
     // Clear resets form and result
     fireEvent.click(screen.getByRole("button", { name: /^clear$/i }));
     expect((screen.getByLabelText(/offer message/i) as HTMLTextAreaElement).value).toBe("");
-    expect(screen.queryByText(/risk assessment summary/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/pillar a — fraud risk/i)).not.toBeInTheDocument();
   });
 
   it("ignores stale analyze response if user clears mid-request", async () => {
@@ -282,7 +282,7 @@ describe("Phase 9.3 UI & hooks", () => {
     resolveAnalyze(jsonResponse(makeAnalysis(), 200));
 
     await Promise.resolve();
-    expect(screen.queryByText(/risk assessment summary/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/pillar a — fraud risk/i)).not.toBeInTheDocument();
     expect((screen.getByLabelText(/offer message/i) as HTMLTextAreaElement).value).toBe("");
   });
 
@@ -365,7 +365,7 @@ describe("Phase 9.3 UI & hooks", () => {
     expect(signals[0].aborted).toBe(true);
     await Promise.resolve();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.queryByText(/risk assessment summary/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/pillar a — fraud risk/i)).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/offer message/i), {
       target: { value: "Third pending offer." },

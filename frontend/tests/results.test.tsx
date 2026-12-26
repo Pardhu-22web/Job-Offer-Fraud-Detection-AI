@@ -8,6 +8,7 @@ import { URLFindingsCard } from "../src/components/URLFindingsCard";
 import { UncertaintyNotice } from "../src/components/UncertaintyNotice";
 import type {
   AnalyzeResponse,
+  AuthenticityDetailStatus,
   CompanyVerificationStatus,
   HealthResponse,
 } from "../src/types/api";
@@ -420,7 +421,7 @@ describe("Phase 9.4 Explainable Results Dashboard", () => {
     expect(region).toHaveFocus();
     expect(
       screen.getByText(
-        /analysis complete\. medium risk\. heuristic risk score 48 out of 100\. 0 behavioral warning signals detected\./i,
+        /analysis complete\. medium risk\. heuristic risk score 48 out of 100\. authenticity verification: unknown \/ unverified\. 0 behavioral warning signals detected\./i,
       ),
     ).toBeInTheDocument();
   });
@@ -477,5 +478,241 @@ describe("Phase 9.4 Explainable Results Dashboard", () => {
     fireEvent.click(screen.getByText(/technical ml model details/i));
     expect(screen.queryByText(/filtered term contributions/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/^model notes$/i)).not.toBeInTheDocument();
+  });
+
+  it("renders dual-pillar combinations: Low+verified, Low+unknown, Low+trusted conflict, and High+signals", () => {
+    // 1. Low + verified trusted reference (no conflict alert banner)
+    const { rerender, queryByRole } = render(
+      <AnalysisResult
+        result={makeResult({
+          risk_level: "Low",
+          risk_score: 0,
+          company_findings: {
+            claimed_company: "Northwind Software",
+            verification_status: "verified_domain_match",
+            checked_domains: ["northwind.example"],
+            explanation: "Matched operator trusted reference.",
+            authenticity_status: "verified_trusted_reference",
+            reference_source_trusted: true,
+            domain_provenance: [
+              { domain: "northwind.example", sources: ["sender_email"], category: "trusted_match" },
+            ],
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText(/pillar a — fraud risk/i)).toBeInTheDocument();
+    expect(screen.getByText(/pillar b — authenticity verification/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/verified trusted reference/i).length).toBeGreaterThanOrEqual(2);
+    expect(queryByRole("alert")).not.toBeInTheDocument();
+
+    // 2. Low + unknown authenticity (no alert banner, honest unknown wording)
+    rerender(
+      <AnalysisResult
+        result={makeResult({
+          risk_level: "Low",
+          risk_score: 0,
+          company_findings: {
+            claimed_company: null,
+            verification_status: "unknown",
+            checked_domains: [],
+            explanation: "No claimed company provided.",
+            authenticity_status: "not_checked",
+            reference_source_trusted: false,
+            domain_provenance: [],
+          },
+        })}
+      />,
+    );
+    expect(screen.getAllByText(/^not checked$/i).length).toBeGreaterThanOrEqual(2);
+    expect(queryByRole("alert")).not.toBeInTheDocument();
+
+    // 3. Low + trusted reference conflict -> prominent alert banner appears
+    rerender(
+      <AnalysisResult
+        result={makeResult({
+          risk_level: "Low",
+          risk_score: 18,
+          company_findings: {
+            claimed_company: "Google",
+            verification_status: "mismatched",
+            checked_domains: ["google-careers-verify.example"],
+            explanation: "Conflicts with trusted reference.",
+            authenticity_status: "trusted_reference_conflict",
+            reference_source_trusted: true,
+            domain_provenance: [
+              {
+                domain: "google-careers-verify.example",
+                sources: ["sender_email"],
+                category: "conflict_trusted_reference",
+              },
+            ],
+          },
+        })}
+      />,
+    );
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/conflicts with operator trusted reference despite low fraud risk/i);
+
+    // 4. High + behavioral signals
+    rerender(
+      <AnalysisResult
+        result={makeResult({
+          risk_level: "High",
+          risk_score: 75,
+          detected_signals: [
+            {
+              family: "credential_theft",
+              rule_id: "cred_otp_request",
+              severity: "critical",
+              reason: "Requests OTP code.",
+              redacted_evidence: "send your OTP [REDACTED]",
+            },
+          ],
+          additional_detected_signals: [
+            {
+              family: "credential_theft",
+              rule_id: "cred_password_pin_request",
+              severity: "critical",
+              reason: "Requests banking password.",
+              redacted_evidence: "password: [REDACTED]",
+            },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByText("High Risk")).toBeInTheDocument();
+    expect(screen.getByText(/additional detected signals \(explainability only\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/did not add extra risk points/i)).toBeInTheDocument();
+    expect(screen.getByText("cred_password_pin_request")).toBeInTheDocument();
+  });
+
+  it("renders all seven Phase 10.2 authenticity statuses with safe non-red unverified styling", () => {
+    const cases: Array<{ status: AuthenticityDetailStatus; label: RegExp; allowRose: boolean }> = [
+      { status: "verified_trusted_reference", label: /^verified trusted reference$/i, allowRose: false },
+      { status: "trusted_reference_conflict", label: /^trusted reference conflict$/i, allowRose: true },
+      { status: "possible_lexical_match", label: /^possible lexical match$/i, allowRose: false },
+      { status: "unverified_lexical_mismatch", label: /^unverified lexical mismatch$/i, allowRose: false },
+      { status: "free_email_provider", label: /^free email provider$/i, allowRose: false },
+      { status: "insufficient_information", label: /^insufficient information$/i, allowRose: false },
+      { status: "not_checked", label: /^not checked$/i, allowRose: false },
+    ];
+    for (const tc of cases) {
+      const { container, unmount } = render(
+        <CompanyFindingCard
+          companyFindings={{
+            claimed_company: tc.status === "not_checked" ? null : "Acme Corp",
+            verification_status:
+              tc.status === "verified_trusted_reference"
+                ? "verified_domain_match"
+                : tc.status === "trusted_reference_conflict" || tc.status === "unverified_lexical_mismatch"
+                  ? "mismatched"
+                  : tc.status === "possible_lexical_match"
+                    ? "plausible_domain_match"
+                    : tc.status === "free_email_provider"
+                      ? "free_email_for_company"
+                      : "unknown",
+            checked_domains: tc.status === "not_checked" ? [] : ["acme.example"],
+            explanation: `Detail for ${tc.status}.`,
+            authenticity_status: tc.status,
+            reference_source_trusted:
+              tc.status === "verified_trusted_reference" || tc.status === "trusted_reference_conflict",
+            domain_provenance: [],
+          }}
+        />,
+      );
+      expect(screen.getByText(tc.label)).toBeInTheDocument();
+      if (!tc.allowRose) {
+        expect(container.innerHTML).not.toContain("bg-rose-");
+      } else {
+        expect(container.innerHTML).toContain("bg-rose-");
+      }
+      unmount();
+    }
+  });
+
+  it("groups domain provenance by source and renders inert text only", () => {
+    const { container } = render(
+      <CompanyFindingCard
+        companyFindings={{
+          claimed_company: "Northwind Software",
+          verification_status: "verified_domain_match",
+          checked_domains: ["northwind.example", "jobs.northwind.example"],
+          explanation: "Verified against operator registry.",
+          authenticity_status: "verified_trusted_reference",
+          reference_source_trusted: true,
+          domain_provenance: [
+            { domain: "northwind.example", sources: ["sender_email"], category: "trusted_match" },
+            { domain: "jobs.northwind.example", sources: ["application_url"], category: "trusted_match" },
+            { domain: "github.com", sources: ["message_body"], category: "third_party_external" },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("Sender email")).toBeInTheDocument();
+    expect(screen.getByText("Application URL")).toBeInTheDocument();
+    expect(screen.getByText("Message body")).toBeInTheDocument();
+    expect(screen.getByText("github.com")).toBeInTheDocument();
+    expect(screen.getByText("External third party")).toBeInTheDocument();
+    expect(container.querySelectorAll("a").length).toBe(0);
+  });
+
+  it("renders reconciled score breakdown with overlap and policy adjustments and handles legacy omission", () => {
+    const { rerender } = render(
+      <AnalysisResult
+        result={makeResult({
+          risk_level: "Medium",
+          risk_score: 59,
+          score_breakdown: {
+            groups: [
+              { group_id: "G1", label: "Direct behavioral signals", points: 45, cap: 45, explanation: "OTP requested." },
+              { group_id: "G2", label: "Supporting behavioral tactics", points: 0, cap: 15, explanation: "None." },
+              { group_id: "G3", label: "ML text patterns", points: 10, cap: 20, explanation: "Split opinion." },
+              { group_id: "G4", label: "URL structural indicators", points: 5, cap: 10, explanation: "userinfo_in_url" },
+              { group_id: "G5", label: "Company/domain consistency", points: 10, cap: 10, explanation: "Trusted conflict." },
+              { group_id: "G6", label: "Out-of-distribution / uncertainty", points: 0, cap: 0, explanation: "0 points." },
+            ],
+            raw_group_sum: 70,
+            domain_overlap_adjustment: -3,
+            raw_total_after_overlap: 67,
+            policy_adjustment: -8,
+            policy_adjustment_reason: "Capped at 59 (Medium) without two distinct corroborating buckets.",
+            final_score: 59,
+            note: "Heuristic point breakdown summing to final score.",
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText(/fraud risk score breakdown \(g1–g6\)/i)).toBeInTheDocument();
+    expect(screen.getByText("70 pts")).toBeInTheDocument();
+    expect(screen.getByText("-3 pts")).toBeInTheDocument();
+    expect(screen.getByText("-8 pts")).toBeInTheDocument();
+    expect(screen.getByText(/capped at 59 \(medium\)/i)).toBeInTheDocument();
+    expect(screen.getByText("59 / 100")).toBeInTheDocument();
+
+    // Legacy response without score_breakdown renders cleanly
+    rerender(<AnalysisResult result={makeResult({ score_breakdown: undefined })} />);
+    expect(
+      screen.getByText(/detailed group-by-group score breakdown was not returned/i),
+    ).toBeInTheDocument();
+  });
+
+  it("deduplicates uncertainty notes and lists offline blind spots", () => {
+    render(
+      <UncertaintyNotice
+        unknownPatternCheck={{
+          status: "in_distribution",
+          raw_word_count: 30,
+          in_vocab_features: 22,
+          tfidf_oov_rate: 0.25,
+          non_latin_ratio: 0.0,
+          notes: ["Duplicate note."],
+        }}
+        uncertaintyNotes={["Duplicate note.", "Unique note."]}
+      />,
+    );
+    expect(screen.getByText(/what could not be checked offline/i)).toBeInTheDocument();
+    expect(screen.getAllByText("Duplicate note.")).toHaveLength(1);
+    expect(screen.getByText("Unique note.")).toBeInTheDocument();
   });
 });
