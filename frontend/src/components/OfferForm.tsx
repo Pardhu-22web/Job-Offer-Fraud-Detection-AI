@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import { type FormEvent, useRef } from "react";
 import { DEMO_PRESETS, type DemoPreset } from "../data/demoPresets";
 import type { OfferFormValues } from "../hooks/useOfferAnalysis";
 import {
@@ -10,6 +10,7 @@ import {
   type AnalyzeFieldErrors,
   countUnicodeChars,
   measureUtf8Bytes,
+  validateAnalyzeInput,
 } from "../lib/validation";
 
 interface OfferFormProps {
@@ -53,9 +54,27 @@ export function OfferForm({
     values.sender_email.length > 0 ||
     values.application_url.length > 0;
 
+  const rawMessageRef = useRef<HTMLTextAreaElement>(null);
+  const claimedCompanyRef = useRef<HTMLInputElement>(null);
+  const senderEmailRef = useRef<HTMLInputElement>(null);
+  const applicationUrlRef = useRef<HTMLInputElement>(null);
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const validation = validateAnalyzeInput(values);
     onSubmit();
+    if (!validation.valid) {
+      const errs = validation.fieldErrors;
+      if (errs.raw_message || errs.body_size) {
+        rawMessageRef.current?.focus();
+      } else if (errs.claimed_company) {
+        claimedCompanyRef.current?.focus();
+      } else if (errs.sender_email) {
+        senderEmailRef.current?.focus();
+      } else if (errs.application_url) {
+        applicationUrlRef.current?.focus();
+      }
+    }
   };
 
   return (
@@ -126,6 +145,7 @@ export function OfferForm({
             </span>
           </div>
           <textarea
+            ref={rawMessageRef}
             id="raw_message"
             name="raw_message"
             rows={7}
@@ -190,6 +210,7 @@ export function OfferForm({
                 </span>
               </div>
               <input
+                ref={claimedCompanyRef}
                 id="claimed_company"
                 name="claimed_company"
                 type="text"
@@ -233,6 +254,7 @@ export function OfferForm({
                 </span>
               </div>
               <input
+                ref={senderEmailRef}
                 id="sender_email"
                 name="sender_email"
                 type="text"
@@ -277,6 +299,7 @@ export function OfferForm({
                 </span>
               </div>
               <input
+                ref={applicationUrlRef}
                 id="application_url"
                 name="application_url"
                 type="text"

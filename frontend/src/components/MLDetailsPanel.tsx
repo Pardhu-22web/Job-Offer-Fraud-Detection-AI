@@ -12,10 +12,10 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
 
   return (
     <details className="group rounded-xl border border-slate-200 bg-white shadow-sm">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-5 py-4 text-sm font-semibold text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 focus-visible:ring-inset group-open:rounded-b-none">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded-xl px-5 py-4 text-sm font-semibold text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 focus-visible:ring-inset group-open:rounded-b-none">
         <span>Technical ML Model Details</span>
-        <span className="flex items-center gap-2 text-xs font-medium text-slate-600">
-          <span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-[11px]">
+        <span className="flex shrink-0 items-center gap-2 text-xs font-medium text-slate-600">
+          <span className="whitespace-nowrap rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-[11px]">
             {statusLabel}
           </span>
           <span
@@ -48,19 +48,19 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
               <p className="mt-2 italic text-slate-600">Unavailable for this analysis.</p>
             ) : (
               <dl className="mt-2.5 space-y-1.5">
-                <div className="flex justify-between">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                   <dt className="text-slate-600">Raw probability output</dt>
                   <dd className="font-semibold tabular-nums text-slate-900">
                     {lr.probability_suspicious.toFixed(3)}
                   </dd>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                   <dt className="text-slate-600">Default threshold</dt>
                   <dd className="tabular-nums text-slate-800">
                     &gt; {lr.default_threshold.toFixed(2)}
                   </dd>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                   <dt className="text-slate-600">Threshold status</dt>
                   <dd className="font-medium text-slate-900">
                     {lr.flagged ? "Above threshold" : "Below threshold"}
@@ -83,19 +83,19 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
               <p className="mt-2 italic text-slate-600">Unavailable for this analysis.</p>
             ) : (
               <dl className="mt-2.5 space-y-1.5">
-                <div className="flex justify-between">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                   <dt className="text-slate-600">Raw decision margin</dt>
                   <dd className="font-semibold tabular-nums text-slate-900">
                     {svc.decision_margin.toFixed(3)}
                   </dd>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                   <dt className="text-slate-600">Default threshold</dt>
                   <dd className="tabular-nums text-slate-800">
                     &gt; {svc.default_threshold.toFixed(2)}
                   </dd>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                   <dt className="text-slate-600">Threshold status</dt>
                   <dd className="font-medium text-slate-900">
                     {svc.flagged ? "Above threshold" : "Below threshold"}

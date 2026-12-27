@@ -48,6 +48,7 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
   return (
     <div
       ref={containerRef}
+      role="region"
       tabIndex={-1}
       aria-label="Risk assessment results"
       className="space-y-4 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 focus-visible:ring-offset-2"

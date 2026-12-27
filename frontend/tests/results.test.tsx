@@ -417,7 +417,7 @@ describe("Phase 9.4 Explainable Results Dashboard", () => {
 
   it("moves focus to results region and announces a concise screen-reader summary", () => {
     render(<AnalysisResult result={makeResult({ risk_level: "Medium", risk_score: 48 })} />);
-    const region = screen.getByLabelText(/risk assessment results/i);
+    const region = screen.getByRole("region", { name: /risk assessment results/i });
     expect(region).toHaveFocus();
     expect(
       screen.getByText(
@@ -751,5 +751,20 @@ describe("Phase 9.4 Explainable Results Dashboard", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       /plus 2 additional explainability matches\.$/i,
     );
+  });
+
+  it("keeps MLDetailsPanel summary and metric rows wrappable on narrow viewports", () => {
+    const { container } = render(<MLDetailsPanel mlResult={makeResult().ml_result} />);
+    const summary = container.querySelector("summary");
+    expect(summary).not.toBeNull();
+    expect(summary?.className).toContain("flex-wrap");
+    const statusPill = screen.getByText(/both models available/i);
+    expect(statusPill.className).toContain("whitespace-nowrap");
+    const metricRows = container.querySelectorAll("dl > div");
+    expect(metricRows.length).toBeGreaterThan(0);
+    for (const row of metricRows) {
+      expect(row.className).toContain("flex-wrap");
+      expect(row.className).toContain("gap-x-3");
+    }
   });
 });

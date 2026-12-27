@@ -73,8 +73,6 @@ export function Header({ healthMode }: HeaderProps) {
 
           <div className="shrink-0 sm:pt-1">
             <span
-              role="status"
-              aria-live="polite"
               aria-label={`Backend status: ${badge.label}`}
               className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium ${badge.className}`}
             >

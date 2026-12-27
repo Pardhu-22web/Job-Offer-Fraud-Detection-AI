@@ -130,12 +130,16 @@ describe("Phase 9.3 UI & hooks", () => {
     });
     expect(screen.getByText(/one or both ml models are not currently loaded/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/backend status: degraded/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/backend status: degraded/i)).not.toHaveAttribute("role");
+    expect(screen.getAllByRole("status")).toHaveLength(1);
 
     // Retry -> 503 unavailable (disables Analyze button)
     fireEvent.click(screen.getByRole("button", { name: /retry check/i }));
     await waitFor(() => {
       expect(screen.getByText(/detection pipeline unavailable/i)).toBeInTheDocument();
     });
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryAllByRole("status")).toHaveLength(0);
     expect(screen.getByRole("button", { name: /analyze offer/i })).toBeDisabled();
 
     // Retry -> operational (enables Analyze button)
@@ -162,13 +166,14 @@ describe("Phase 9.3 UI & hooks", () => {
     render(<App fetchImpl={fetchMock} />);
     await waitFor(() => expect(screen.getByText(/service operational/i)).toBeInTheDocument());
 
-    // Blank submit
+    // Blank submit focuses required raw_message field
     fireEvent.click(screen.getByRole("button", { name: /analyze offer/i }));
     expect(await screen.findByText(/please paste a job or internship offer message/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/offer message/i)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText(/offer message/i)).toHaveFocus();
     expect(fetchMock).toHaveBeenCalledTimes(1); // Only initial health check
 
-    // Optional metadata over limit
+    // Optional metadata over limit focuses first invalid field
     fireEvent.change(screen.getByLabelText(/offer message/i), {
       target: { value: "Valid offer message." },
     });
@@ -178,7 +183,22 @@ describe("Phase 9.3 UI & hooks", () => {
     fireEvent.click(screen.getByRole("button", { name: /analyze offer/i }));
     expect(await screen.findByText(/company name must not exceed 500 characters/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/claimed company/i)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText(/claimed company/i)).toHaveFocus();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Clearing company error and exceeding sender email focuses sender email
+    fireEvent.change(screen.getByLabelText(/claimed company/i), { target: { value: "Acme" } });
+    fireEvent.change(screen.getByLabelText(/sender email/i), { target: { value: "a".repeat(501) } });
+    fireEvent.change(screen.getByLabelText(/application url/i), { target: { value: "u".repeat(2001) } });
+    fireEvent.click(screen.getByRole("button", { name: /analyze offer/i }));
+    expect(await screen.findByText(/sender email must not exceed 500 characters/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/sender email/i)).toHaveFocus();
+
+    // Typing into another field must NOT steal focus
+    const urlInput = screen.getByLabelText(/application url/i);
+    urlInput.focus();
+    fireEvent.change(screen.getByLabelText(/claimed company/i), { target: { value: "Acme Inc" } });
+    expect(urlInput).toHaveFocus();
   });
 
   it("applies all three clearly-labelled fictional presets", async () => {
