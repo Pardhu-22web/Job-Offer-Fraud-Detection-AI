@@ -31,36 +31,47 @@ export function AuthenticitySummaryCard({ companyFindings }: AuthenticitySummary
   return (
     <section
       aria-labelledby="authenticity-summary-heading"
-      className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+      className="saas-card flex min-w-0 flex-col p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
           Pillar B — Authenticity Verification
         </p>
       </div>
-      <h2 id="authenticity-summary-heading" className="mt-1 text-lg font-semibold text-slate-900 sm:text-xl">
+      <h2 id="authenticity-summary-heading" className="mt-1 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
         Company &amp; Sender Identity
       </h2>
 
-      <div className="mt-3">
+      <div className="mt-4 rounded-xl border border-slate-100 bg-slate-50/80 px-4 py-3.5">
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold sm:text-base ${badgeClass}`}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-semibold sm:text-base ${badgeClass}`}
         >
           <span aria-hidden="true">{badgeSymbol}</span>
           <span>{badgeLabel}</span>
         </span>
+        <dl className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-slate-500">Claimed company</dt>
+            <dd className="mt-0.5 break-words font-semibold text-slate-900 [overflow-wrap:anywhere]">
+              {companyFindings.claimed_company ?? "Not provided"}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-xs font-medium text-slate-500">Reference source</dt>
+            <dd className="mt-0.5 break-words font-medium text-slate-800 [overflow-wrap:anywhere]">
+              {registryText}
+            </dd>
+          </div>
+        </dl>
       </div>
 
-      <p className="mt-2.5 text-sm font-medium text-slate-700">{registryText}</p>
-      <p className="mt-1 text-sm text-slate-600">
-        Claimed company:{" "}
-        <span className="break-words font-medium text-slate-900 [overflow-wrap:anywhere]">
-          {companyFindings.claimed_company ?? "Not provided"}
-        </span>
+      <p className="mt-4 break-words text-sm leading-relaxed text-slate-700 [overflow-wrap:anywhere] sm:text-base">
+        {note}
       </p>
 
-      <p className="mt-3 break-words text-sm leading-relaxed text-slate-700 [overflow-wrap:anywhere]">
-        {note}
+      <p className="mt-auto border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-600 sm:text-sm">
+        Offline check only — never proves sender mailbox ownership or replaces official employer
+        verification.
       </p>
     </section>
   );

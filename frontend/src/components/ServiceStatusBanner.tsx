@@ -21,7 +21,7 @@ export function ServiceStatusBanner({
       <div
         role="status"
         aria-live="polite"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm leading-relaxed text-emerald-900"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/90 bg-emerald-50/80 px-4 py-3 text-sm leading-relaxed text-emerald-950 shadow-xs sm:px-5"
       >
         <p>
           <span aria-hidden="true" className="mr-1.5 font-semibold">
@@ -39,7 +39,7 @@ export function ServiceStatusBanner({
       <div
         role="status"
         aria-live="polite"
-        className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm leading-relaxed text-slate-700"
+        className="rounded-xl border border-slate-200/90 bg-white px-4 py-3 text-sm leading-relaxed text-slate-700 shadow-xs sm:px-5"
       >
         <span aria-hidden="true" className="mr-2 inline-block">
           ○
@@ -58,7 +58,7 @@ export function ServiceStatusBanner({
       <div
         role="status"
         aria-live="polite"
-        className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between sm:text-base"
+        className="flex flex-col gap-3 rounded-xl border border-amber-300/90 bg-amber-50/90 px-4 py-3.5 text-sm text-amber-950 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:text-base"
       >
         <div>
           <p className="font-semibold">
@@ -76,7 +76,7 @@ export function ServiceStatusBanner({
           type="button"
           onClick={onRetry}
           disabled={isChecking}
-          className="shrink-0 whitespace-nowrap rounded-md border border-amber-400 bg-white px-3 py-1.5 text-sm font-medium text-amber-950 hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
+          className="shrink-0 whitespace-nowrap rounded-lg border border-amber-400 bg-white px-3.5 py-1.5 text-sm font-medium text-amber-950 shadow-xs transition-colors hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isChecking ? "Checking…" : "Retry check"}
         </button>
@@ -88,7 +88,7 @@ export function ServiceStatusBanner({
     return (
       <div
         role="alert"
-        className="flex flex-col gap-3 rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-950 sm:flex-row sm:items-center sm:justify-between sm:text-base"
+        className="flex flex-col gap-3 rounded-xl border border-rose-300/90 bg-rose-50/90 px-4 py-3.5 text-sm text-rose-950 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:text-base"
       >
         <div>
           <p className="font-semibold">
@@ -106,7 +106,7 @@ export function ServiceStatusBanner({
           type="button"
           onClick={onRetry}
           disabled={isChecking}
-          className="shrink-0 whitespace-nowrap rounded-md border border-rose-400 bg-white px-3 py-1.5 text-sm font-medium text-rose-950 hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
+          className="shrink-0 whitespace-nowrap rounded-lg border border-rose-400 bg-white px-3.5 py-1.5 text-sm font-medium text-rose-950 shadow-xs transition-colors hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isChecking ? "Checking…" : "Retry check"}
         </button>
@@ -118,7 +118,7 @@ export function ServiceStatusBanner({
   return (
     <div
       role="alert"
-      className="flex flex-col gap-3 rounded-lg border border-slate-300 bg-slate-100 px-4 py-3 text-sm text-slate-900 sm:flex-row sm:items-center sm:justify-between sm:text-base"
+      className="flex flex-col gap-3 rounded-xl border border-slate-300/90 bg-slate-100 px-4 py-3.5 text-sm text-slate-900 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:text-base"
     >
       <div>
         <p className="font-semibold">
@@ -139,7 +139,7 @@ export function ServiceStatusBanner({
         type="button"
         onClick={onRetry}
         disabled={isChecking}
-        className="shrink-0 whitespace-nowrap rounded-md border border-slate-400 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
+        className="shrink-0 whitespace-nowrap rounded-lg border border-slate-400 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-900 shadow-xs transition-colors hover:bg-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isChecking ? "Checking…" : "Retry check"}
       </button>

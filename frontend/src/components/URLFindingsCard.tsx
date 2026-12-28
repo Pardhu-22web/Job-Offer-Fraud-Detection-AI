@@ -11,10 +11,10 @@ export function URLFindingsCard({ urlFindings }: URLFindingsCardProps) {
   return (
     <section
       aria-labelledby="url-findings-heading"
-      className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+      className="saas-card flex min-w-0 flex-col p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="url-findings-heading" className="text-base font-semibold text-slate-900">
+        <h3 id="url-findings-heading" className="text-lg font-semibold tracking-tight text-slate-900">
           URL &amp; Link Inspection
         </h3>
         <span
@@ -47,7 +47,7 @@ export function URLFindingsCard({ urlFindings }: URLFindingsCardProps) {
       ) : null}
 
       {urlFindings.items.length === 0 ? (
-        <p className="mt-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+        <p className="mt-3 rounded-xl border border-slate-200/80 bg-slate-50/80 px-4 py-3 text-sm text-slate-600">
           No URL items were extracted for structural inspection.
         </p>
       ) : (
@@ -55,7 +55,7 @@ export function URLFindingsCard({ urlFindings }: URLFindingsCardProps) {
           {urlFindings.items.map((item, idx) => (
             <li
               key={`${item.domain}-${item.scheme}-${idx}`}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-sm"
+              className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 text-sm"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <code className="break-all font-mono font-medium text-slate-900">
@@ -85,7 +85,7 @@ export function URLFindingsCard({ urlFindings }: URLFindingsCardProps) {
         </ul>
       )}
 
-      <p className="mt-3 border-t border-slate-100 pt-2.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+      <p className="mt-auto border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-600 sm:text-sm">
         Offline structural inspection only — links are inert text and are never visited or checked
         against live reputation services.
       </p>

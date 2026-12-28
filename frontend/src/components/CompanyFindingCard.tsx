@@ -59,10 +59,10 @@ export function CompanyFindingCard({ companyFindings }: CompanyFindingCardProps)
   return (
     <section
       aria-labelledby="company-findings-heading"
-      className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+      className="saas-card flex min-w-0 flex-col p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="company-findings-heading" className="text-base font-semibold text-slate-900">
+        <h3 id="company-findings-heading" className="text-lg font-semibold tracking-tight text-slate-900">
           Company &amp; Domain Provenance
         </h3>
         <span
@@ -90,7 +90,7 @@ export function CompanyFindingCard({ companyFindings }: CompanyFindingCardProps)
               {groupedProvenance.map(({ source, items }) => (
                 <div
                   key={source}
-                  className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5"
+                  className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3"
                 >
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                     {DOMAIN_PROVENANCE_SOURCE_LABELS[source]}
@@ -145,7 +145,7 @@ export function CompanyFindingCard({ companyFindings }: CompanyFindingCardProps)
         {companyFindings.explanation}
       </p>
 
-      <p className="mt-3 border-t border-slate-100 pt-2.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+      <p className="mt-auto border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-600 sm:text-sm">
         {summaryNote}
       </p>
     </section>

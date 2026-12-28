@@ -80,31 +80,32 @@ export function OfferForm({
   return (
     <section
       aria-labelledby="offer-form-heading"
-      className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+      className="saas-card p-5 sm:p-6 lg:p-7"
     >
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-        <h2 id="offer-form-heading" className="text-lg font-semibold text-slate-900 sm:text-xl">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <h2 id="offer-form-heading" className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
           Analyze a Job or Internship Offer
         </h2>
-        <span className="text-xs text-slate-600 sm:text-sm">
+        <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-600">
+          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
           In-memory only · Messages are not stored or logged
         </span>
       </div>
-      <p className="mt-1.5 max-w-[85ch] text-sm leading-relaxed text-slate-600">
+      <p className="mt-2 max-w-[78ch] text-sm leading-relaxed text-slate-600 sm:text-base">
         Paste a job or internship message below, optionally add company, email, or link details,
-        and click Analyze Offer to review heuristic risk indicators.
+        and click Analyze Offer to review clear risk and authenticity findings.
       </p>
 
       {/* Fictional demo presets */}
-      <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
-        <p className="text-sm font-medium text-slate-700">
+      <div className="mt-5 rounded-xl border border-slate-200/80 bg-slate-50/80 p-4">
+        <p className="text-sm font-medium text-slate-800">
           Try a fictional sample{" "}
           <span className="font-normal text-slate-600">
             (synthetic examples only — not real companies or incidents)
           </span>
         </p>
         <div
-          className="mt-2 flex flex-wrap gap-2"
+          className="mt-2.5 flex flex-wrap gap-2"
           role="group"
           aria-label="Fictional sample presets"
         >
@@ -115,7 +116,7 @@ export function OfferForm({
               disabled={isSubmitting}
               title={preset.description}
               onClick={() => onApplyPreset(preset)}
-              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:border-slate-400 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
+              className="rounded-lg border border-slate-300/90 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 shadow-xs transition-colors hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {preset.label}
             </button>
@@ -126,8 +127,8 @@ export function OfferForm({
       <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-5">
         {/* Required message field */}
         <div>
-          <div className="flex items-baseline justify-between gap-2">
-            <label htmlFor="raw_message" className="block text-sm font-medium text-slate-900 sm:text-base">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <label htmlFor="raw_message" className="block text-sm font-semibold text-slate-900 sm:text-base">
               Offer message <span className="text-rose-700">*</span>
             </label>
             <span
@@ -165,7 +166,7 @@ export function OfferForm({
                 .join(" ") || undefined
             }
             placeholder="Paste the full job or internship email, chat message, or posting text here…"
-            className={`mt-1.5 block w-full resize-y rounded-lg border px-3 py-2.5 text-base leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 disabled:cursor-not-allowed disabled:bg-slate-50 ${
+            className={`mt-2 block w-full resize-y rounded-xl border px-4 py-3 text-base leading-relaxed text-slate-900 shadow-xs transition-colors placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 disabled:cursor-not-allowed disabled:bg-slate-50 ${
               fieldErrors.raw_message || fieldErrors.body_size
                 ? "border-rose-400 bg-rose-50/30"
                 : "border-slate-300 bg-white"
@@ -189,14 +190,14 @@ export function OfferForm({
         </div>
 
         {/* Optional metadata */}
-        <fieldset className="rounded-lg border border-slate-200 p-4">
-          <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-600">
+        <fieldset className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 sm:p-5">
+          <legend className="px-1.5 text-xs font-semibold uppercase tracking-wider text-slate-600">
             Optional context (helps company &amp; link checks)
           </legend>
 
-          <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">
             <div className="min-w-0">
-              <div className="flex items-baseline justify-between gap-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <label htmlFor="claimed_company" className="block text-sm font-medium text-slate-800 sm:text-base">
                   Claimed company
                 </label>
@@ -228,7 +229,7 @@ export function OfferForm({
                     .join(" ") || undefined
                 }
                 placeholder="e.g., Northwind Software"
-                className={`mt-1 block w-full rounded-lg border px-3 py-2 text-base leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 disabled:cursor-not-allowed disabled:bg-slate-50 ${
+                className={`mt-1.5 block w-full rounded-xl border bg-white px-3.5 py-2.5 text-base leading-relaxed text-slate-900 shadow-xs transition-colors placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 disabled:cursor-not-allowed disabled:bg-slate-50 ${
                   fieldErrors.claimed_company ? "border-rose-400 bg-rose-50/30" : "border-slate-300"
                 }`}
               />
@@ -240,7 +241,7 @@ export function OfferForm({
             </div>
 
             <div className="min-w-0">
-              <div className="flex items-baseline justify-between gap-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <label htmlFor="sender_email" className="block text-sm font-medium text-slate-800 sm:text-base">
                   Sender email
                 </label>
@@ -273,7 +274,7 @@ export function OfferForm({
                     .join(" ") || undefined
                 }
                 placeholder="e.g., careers@company.example"
-                className={`mt-1 block w-full rounded-lg border px-3 py-2 text-base leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 disabled:cursor-not-allowed disabled:bg-slate-50 ${
+                className={`mt-1.5 block w-full rounded-xl border bg-white px-3.5 py-2.5 text-base leading-relaxed text-slate-900 shadow-xs transition-colors placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 disabled:cursor-not-allowed disabled:bg-slate-50 ${
                   fieldErrors.sender_email ? "border-rose-400 bg-rose-50/30" : "border-slate-300"
                 }`}
               />
@@ -285,7 +286,7 @@ export function OfferForm({
             </div>
 
             <div className="min-w-0 sm:col-span-2 lg:col-span-1">
-              <div className="flex items-baseline justify-between gap-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <label htmlFor="application_url" className="block text-sm font-medium text-slate-800 sm:text-base">
                   Application URL
                 </label>
@@ -319,7 +320,7 @@ export function OfferForm({
                     .join(" ")
                 }
                 placeholder="e.g., https://careers.company.example/jobs/101"
-                className={`mt-1 block w-full rounded-lg border px-3 py-2 text-base leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 disabled:cursor-not-allowed disabled:bg-slate-50 ${
+                className={`mt-1.5 block w-full rounded-xl border bg-white px-3.5 py-2.5 text-base leading-relaxed text-slate-900 shadow-xs transition-colors placeholder:text-slate-400 focus:border-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600/30 disabled:cursor-not-allowed disabled:bg-slate-50 ${
                   fieldErrors.application_url ? "border-rose-400 bg-rose-50/30" : "border-slate-300"
                 }`}
               />
@@ -336,17 +337,17 @@ export function OfferForm({
         </fieldset>
 
         {/* Actions */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 pt-1">
           <button
             type="submit"
             disabled={isSubmitting || pipelineUnavailable}
-            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:text-base"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:text-base"
           >
             {isSubmitting ? (
               <>
                 <span
                   aria-hidden="true"
-                  className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent motion-reduce:animate-none"
+                  className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent motion-reduce:animate-none"
                 />
                 <span>Analyzing…</span>
               </>
@@ -359,7 +360,7 @@ export function OfferForm({
             type="button"
             onClick={onClear}
             disabled={!hasContent && !isSubmitting}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:text-base"
+            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 shadow-xs transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:text-base"
           >
             Clear
           </button>

@@ -15,10 +15,10 @@ export default function App({ fetchImpl }: AppProps = {}) {
   const analysis = useOfferAnalysis({ fetchImpl });
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+    <div className="flex min-h-screen flex-col text-slate-900">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-slate-900 focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-slate-900 focus:px-3.5 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
       >
         Skip to main content
       </a>
@@ -27,7 +27,7 @@ export default function App({ fetchImpl }: AppProps = {}) {
 
       <main
         id="main-content"
-        className="w-full flex-1 space-y-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-8 xl:px-10"
+        className="w-full flex-1 space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:space-y-7 lg:px-8 xl:px-10"
       >
         <ServiceStatusBanner
           mode={health.mode}
@@ -57,11 +57,14 @@ export default function App({ fetchImpl }: AppProps = {}) {
         {analysis.result ? <AnalysisResult result={analysis.result} /> : null}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="w-full px-4 py-4 text-xs leading-relaxed text-slate-600 sm:px-6 sm:text-sm lg:px-8 xl:px-10">
+      <footer className="mt-4 border-t border-slate-200/90 bg-white">
+        <div className="flex w-full flex-col gap-2 px-4 py-5 text-xs leading-relaxed text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:text-sm lg:px-8 xl:px-10">
           <p className="max-w-[95ch]">
             Local offline analysis MVP — submitted messages stay in browser memory and are not
             stored by this application. Results are heuristic risk assessments, not guarantees.
+          </p>
+          <p className="shrink-0 text-xs font-medium text-slate-500">
+            Zero cloud uploads · In-memory only
           </p>
         </div>
       </footer>

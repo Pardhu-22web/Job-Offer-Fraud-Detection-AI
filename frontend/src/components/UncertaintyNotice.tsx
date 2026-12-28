@@ -29,10 +29,10 @@ export function UncertaintyNotice({
   return (
     <section
       aria-labelledby="uncertainty-notice-heading"
-      className="rounded-xl border border-slate-200 bg-slate-50/80 p-5 shadow-sm"
+      className="saas-card-muted p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="uncertainty-notice-heading" className="text-base font-semibold text-slate-900">
+        <h3 id="uncertainty-notice-heading" className="text-lg font-semibold tracking-tight text-slate-900">
           Unknown Information &amp; Uncertainty
         </h3>
         <span
@@ -43,23 +43,23 @@ export function UncertaintyNotice({
         </span>
       </div>
 
-      <p className="mt-2 text-sm leading-relaxed text-slate-700">
+      <p className="mt-2.5 max-w-[90ch] text-sm leading-relaxed text-slate-700">
         Unfamiliar or out-of-distribution text reflects{" "}
         <strong className="font-semibold text-slate-900">uncertainty only</strong> — it adds{" "}
         <strong className="font-semibold text-slate-900">0 risk points</strong> and does not
         independently indicate fraud.
       </p>
 
-      <div className="mt-3 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-slate-700">
+      <div className="mt-4 rounded-xl border border-slate-200/80 bg-white px-4 py-3 text-sm leading-relaxed text-slate-700">
         <p className="font-semibold text-slate-900">What could not be checked offline</p>
-        <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs leading-relaxed sm:text-sm">
+        <ul className="mt-1.5 max-w-[90ch] list-disc space-y-1 pl-5 text-xs leading-relaxed sm:text-sm">
           <li>Live website ownership, SSL/TLS certificates, or linked page contents.</li>
           <li>Email header authenticity (SPF, DKIM, DMARC) or sender mailbox ownership.</li>
           <li>Individual recruiter employment status or company hiring authorization.</li>
         </ul>
       </div>
 
-      <dl className="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm sm:grid-cols-4">
+      <dl className="mt-4 grid grid-cols-2 gap-4 rounded-xl border border-slate-200/80 bg-white p-4 text-sm sm:grid-cols-4">
         <div className="min-w-0">
           <dt className="text-xs text-slate-600">Lexical tokens</dt>
           <dd className="mt-0.5 font-semibold tabular-nums text-slate-900">
@@ -87,7 +87,7 @@ export function UncertaintyNotice({
       </dl>
 
       {combinedNotes.length > 0 ? (
-        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm leading-relaxed text-slate-700">
+        <ul className="mt-4 max-w-[95ch] list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-slate-700">
           {combinedNotes.map((note, idx) => (
             <li key={`note-${idx}`} className="break-words [overflow-wrap:anywhere]">
               {note}

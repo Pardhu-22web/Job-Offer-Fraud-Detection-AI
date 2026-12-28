@@ -48,7 +48,7 @@ export function ErrorBanner({ error, onDismiss }: ErrorBannerProps) {
   return (
     <div
       role="alert"
-      className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-950 sm:text-base"
+      className="rounded-xl border border-rose-300/90 bg-rose-50/90 px-4 py-3.5 text-sm text-rose-950 shadow-xs sm:px-5 sm:text-base"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -82,7 +82,7 @@ export function ErrorBanner({ error, onDismiss }: ErrorBannerProps) {
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss error"
-          className="shrink-0 rounded border border-rose-300 bg-white px-2.5 py-1 text-sm font-medium text-rose-900 hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-1"
+          className="shrink-0 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-sm font-medium text-rose-900 shadow-xs transition-colors hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-1"
         >
           Dismiss
         </button>

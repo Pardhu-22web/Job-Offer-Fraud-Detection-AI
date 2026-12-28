@@ -11,11 +11,11 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
   const svc = mlResult.linear_svc_balanced;
 
   return (
-    <details className="group rounded-xl border border-slate-200 bg-white shadow-sm">
-      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded-xl px-5 py-4 text-base font-semibold text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 focus-visible:ring-inset group-open:rounded-b-none">
+    <details className="saas-card-muted group">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded-2xl px-5 py-4 text-base font-semibold text-slate-900 transition-colors hover:bg-slate-100/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-inset group-open:rounded-b-none sm:px-6 sm:text-lg">
         <span>Technical ML Model Details</span>
         <span className="flex shrink-0 items-center gap-2 text-xs font-medium text-slate-600">
-          <span className="whitespace-nowrap rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs">
+          <span className="whitespace-nowrap rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-xs">
             {statusLabel}
           </span>
           <span
@@ -27,8 +27,8 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
         </span>
       </summary>
 
-      <div className="space-y-4 border-t border-slate-200 px-5 py-4 text-sm leading-relaxed text-slate-800">
-        <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-700 sm:text-sm">
+      <div className="space-y-4 border-t border-slate-200/90 bg-white px-5 py-5 text-sm leading-relaxed text-slate-800 rounded-b-2xl sm:px-6">
+        <p className="max-w-[95ch] rounded-xl border border-slate-200/80 bg-slate-50/80 px-4 py-2.5 text-xs leading-relaxed text-slate-700 sm:text-sm">
           Both models share the same word-only TF-IDF features and are{" "}
           <strong className="font-semibold text-slate-900">correlated</strong> — agreement between
           them is not independent confirmation and does not prove authenticity. Their raw scores use{" "}
@@ -39,7 +39,7 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
         {/* Distinct model cards */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {/* Logistic Regression */}
-          <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+          <div className="min-w-0 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
             <h4 className="font-semibold text-slate-900">Logistic Regression (balanced)</h4>
             <p className="text-xs text-slate-600">
               Output type: <code>predict_proba</code> (uncalibrated class-weighted score)
@@ -74,7 +74,7 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
           </div>
 
           {/* LinearSVC */}
-          <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+          <div className="min-w-0 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
             <h4 className="font-semibold text-slate-900">LinearSVC (balanced)</h4>
             <p className="text-xs text-slate-600">
               Output type: <code>decision_function</code> (raw margin — NOT a probability)
@@ -108,7 +108,7 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
         </div>
 
         {/* Model agreement */}
-        <div className="rounded-md border border-slate-200 bg-white px-3 py-2">
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-2.5">
           <span className="font-medium text-slate-600">Model agreement: </span>
           <span className="font-semibold text-slate-900">
             {mlResult.model_agreement === null
@@ -141,7 +141,7 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
         {mlResult.notes.length > 0 ? (
           <div>
             <h4 className="font-semibold text-slate-900">Model Notes</h4>
-            <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs leading-relaxed text-slate-700 sm:text-sm">
+            <ul className="mt-1.5 max-w-[95ch] list-disc space-y-1 pl-5 text-xs leading-relaxed text-slate-700 sm:text-sm">
               {mlResult.notes.map((note, idx) => (
                 <li key={`ml-note-${idx}`} className="break-words [overflow-wrap:anywhere]">
                   {note}
