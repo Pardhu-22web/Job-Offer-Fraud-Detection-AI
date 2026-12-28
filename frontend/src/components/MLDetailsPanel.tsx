@@ -12,10 +12,10 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
 
   return (
     <details className="group rounded-xl border border-slate-200 bg-white shadow-sm">
-      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded-xl px-5 py-4 text-sm font-semibold text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 focus-visible:ring-inset group-open:rounded-b-none">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded-xl px-5 py-4 text-base font-semibold text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-700 focus-visible:ring-inset group-open:rounded-b-none">
         <span>Technical ML Model Details</span>
         <span className="flex shrink-0 items-center gap-2 text-xs font-medium text-slate-600">
-          <span className="whitespace-nowrap rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-[11px]">
+          <span className="whitespace-nowrap rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs">
             {statusLabel}
           </span>
           <span
@@ -27,8 +27,8 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
         </span>
       </summary>
 
-      <div className="space-y-4 border-t border-slate-200 px-5 py-4 text-xs text-slate-800">
-        <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-700">
+      <div className="space-y-4 border-t border-slate-200 px-5 py-4 text-sm leading-relaxed text-slate-800">
+        <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-700 sm:text-sm">
           Both models share the same word-only TF-IDF features and are{" "}
           <strong className="font-semibold text-slate-900">correlated</strong> — agreement between
           them is not independent confirmation and does not prove authenticity. Their raw scores use{" "}
@@ -41,7 +41,7 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
           {/* Logistic Regression */}
           <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
             <h4 className="font-semibold text-slate-900">Logistic Regression (balanced)</h4>
-            <p className="text-[11px] text-slate-600">
+            <p className="text-xs text-slate-600">
               Output type: <code>predict_proba</code> (uncalibrated class-weighted score)
             </p>
             {lr === null ? (
@@ -66,7 +66,7 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
                     {lr.flagged ? "Above threshold" : "Below threshold"}
                   </dd>
                 </div>
-                <p className="pt-1 text-[11px] text-slate-600">
+                <p className="pt-1 text-xs leading-relaxed text-slate-600">
                   Class-weighted probability is not calibrated to real-world fraud prevalence.
                 </p>
               </dl>
@@ -76,7 +76,7 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
           {/* LinearSVC */}
           <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
             <h4 className="font-semibold text-slate-900">LinearSVC (balanced)</h4>
-            <p className="text-[11px] text-slate-600">
+            <p className="text-xs text-slate-600">
               Output type: <code>decision_function</code> (raw margin — NOT a probability)
             </p>
             {svc === null ? (
@@ -101,7 +101,7 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
                     {svc.flagged ? "Above threshold" : "Below threshold"}
                   </dd>
                 </div>
-                <p className="pt-1 text-[11px] text-slate-600">{svc.note}</p>
+                <p className="pt-1 text-xs leading-relaxed text-slate-600">{svc.note}</p>
               </dl>
             )}
           </div>
@@ -125,7 +125,7 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
               {mlResult.top_terms_filtered.map((item, idx) => (
                 <li
                   key={`${item.term}-${idx}`}
-                  className="inline-flex max-w-full flex-wrap items-center gap-1.5 break-all rounded border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-800"
+                  className="inline-flex max-w-full flex-wrap items-center gap-1.5 break-all rounded border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs text-slate-800"
                 >
                   <span>{item.term}</span>
                   <span className="text-slate-600">
@@ -141,7 +141,7 @@ export function MLDetailsPanel({ mlResult }: MLDetailsPanelProps) {
         {mlResult.notes.length > 0 ? (
           <div>
             <h4 className="font-semibold text-slate-900">Model Notes</h4>
-            <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[11px] text-slate-700">
+            <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs leading-relaxed text-slate-700 sm:text-sm">
               {mlResult.notes.map((note, idx) => (
                 <li key={`ml-note-${idx}`} className="break-words [overflow-wrap:anywhere]">
                   {note}

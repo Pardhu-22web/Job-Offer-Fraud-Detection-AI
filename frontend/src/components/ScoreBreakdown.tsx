@@ -11,10 +11,10 @@ export function ScoreBreakdown({ breakdown }: ScoreBreakdownProps) {
         aria-labelledby="score-breakdown-heading"
         className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
       >
-        <h3 id="score-breakdown-heading" className="text-sm font-semibold text-slate-900">
+        <h3 id="score-breakdown-heading" className="text-base font-semibold text-slate-900">
           Fraud Risk Score Breakdown
         </h3>
-        <p className="mt-2 text-xs text-slate-600">
+        <p className="mt-2 text-sm leading-relaxed text-slate-600">
           Detailed group-by-group score breakdown was not returned for this response.
         </p>
       </section>
@@ -30,10 +30,10 @@ export function ScoreBreakdown({ breakdown }: ScoreBreakdownProps) {
       className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id="score-breakdown-heading" className="text-sm font-semibold text-slate-900">
+        <h3 id="score-breakdown-heading" className="text-base font-semibold text-slate-900">
           Fraud Risk Score Breakdown (G1–G6)
         </h3>
-        <span className="text-xs font-medium tabular-nums text-slate-700">
+        <span className="text-sm font-medium tabular-nums text-slate-700">
           Final: {breakdown.final_score} / 100
         </span>
       </div>
@@ -43,9 +43,9 @@ export function ScoreBreakdown({ breakdown }: ScoreBreakdownProps) {
           const pct = group.cap > 0 ? Math.min(100, Math.round((group.points / group.cap) * 100)) : 0;
           return (
             <li key={group.group_id} className="py-2.5 first:pt-1 last:pb-1">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <div className="min-w-0">
-                  <span className="mr-1.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
+                  <span className="mr-1.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-800">
                     {group.group_id}
                   </span>
                   <span className="font-medium text-slate-900">{group.label}</span>
@@ -70,7 +70,7 @@ export function ScoreBreakdown({ breakdown }: ScoreBreakdownProps) {
                 </div>
               ) : null}
 
-              <p className="mt-1 break-words text-[11px] leading-relaxed text-slate-600 [overflow-wrap:anywhere]">
+              <p className="mt-1 break-words text-xs leading-relaxed text-slate-600 [overflow-wrap:anywhere] sm:text-sm">
                 {group.explanation}
               </p>
             </li>
@@ -78,7 +78,7 @@ export function ScoreBreakdown({ breakdown }: ScoreBreakdownProps) {
         })}
       </ul>
 
-      <dl className="mt-3 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
+      <dl className="mt-3 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm">
         <div className="flex items-center justify-between gap-2">
           <dt className="text-slate-700">Raw group sum</dt>
           <dd className="font-medium tabular-nums text-slate-900">
@@ -107,7 +107,7 @@ export function ScoreBreakdown({ breakdown }: ScoreBreakdownProps) {
               </dd>
             </div>
             {breakdown.policy_adjustment_reason ? (
-              <dd className="break-words text-[11px] text-slate-600 [overflow-wrap:anywhere]">
+              <dd className="break-words text-xs leading-relaxed text-slate-600 [overflow-wrap:anywhere] sm:text-sm">
                 {breakdown.policy_adjustment_reason}
               </dd>
             ) : null}
@@ -122,7 +122,7 @@ export function ScoreBreakdown({ breakdown }: ScoreBreakdownProps) {
         </div>
       </dl>
 
-      <p className="mt-2.5 break-words text-[11px] text-slate-600 [overflow-wrap:anywhere]">
+      <p className="mt-2.5 break-words text-xs leading-relaxed text-slate-600 [overflow-wrap:anywhere] sm:text-sm">
         {breakdown.note}
       </p>
     </section>

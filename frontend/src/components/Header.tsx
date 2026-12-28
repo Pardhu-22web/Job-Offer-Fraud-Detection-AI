@@ -40,9 +40,9 @@ export function Header({ healthMode }: HeaderProps) {
 
   return (
     <header className="border-b border-slate-200 bg-white">
-      <div className="mx-auto max-w-4xl px-4 py-5 sm:px-6">
+      <div className="w-full px-4 py-5 sm:px-6 lg:px-8 xl:px-10">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-3">
+          <div className="flex min-w-0 items-start gap-3">
             <div
               className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white"
               aria-hidden="true"
@@ -60,11 +60,11 @@ export function Header({ healthMode }: HeaderProps) {
                 <path d="M9.5 12l1.8 1.8L15 10" />
               </svg>
             </div>
-            <div>
-              <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
+            <div className="min-w-0">
+              <h1 className="text-2xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-3xl">
                 Job Offer Fraud Detection
               </h1>
-              <p className="mt-0.5 text-sm text-slate-600">
+              <p className="mt-0.5 max-w-[72ch] text-sm leading-relaxed text-slate-600 sm:text-base">
                 Offline hybrid analysis of job and internship offers using ML patterns, behavioral
                 rules, URL inspection, and company-domain checks.
               </p>
@@ -74,7 +74,7 @@ export function Header({ healthMode }: HeaderProps) {
           <div className="shrink-0 sm:pt-1">
             <span
               aria-label={`Backend status: ${badge.label}`}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium ${badge.className}`}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium sm:text-sm ${badge.className}`}
             >
               <span aria-hidden="true">{badge.symbol}</span>
               <span>Backend: {badge.label}</span>
@@ -82,11 +82,13 @@ export function Header({ healthMode }: HeaderProps) {
           </div>
         </div>
 
-        <p className="mt-4 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-          <strong className="font-semibold text-slate-900">Disclaimer:</strong> Results from this
-          tool are heuristic risk assessments, not guarantees that an offer is genuine or
-          fraudulent. Always verify offers independently through official company channels.
-        </p>
+        <div className="mt-4 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-700 sm:text-sm">
+          <p className="max-w-[95ch]">
+            <strong className="font-semibold text-slate-900">Disclaimer:</strong> Results from this
+            tool are heuristic risk assessments, not guarantees that an offer is genuine or
+            fraudulent. Always verify offers independently through official company channels.
+          </p>
+        </div>
       </div>
     </header>
   );

@@ -34,32 +34,32 @@ export function AuthenticitySummaryCard({ companyFindings }: AuthenticitySummary
       className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
           Pillar B — Authenticity Verification
         </p>
       </div>
-      <h2 id="authenticity-summary-heading" className="mt-1 text-base font-semibold text-slate-900">
+      <h2 id="authenticity-summary-heading" className="mt-1 text-lg font-semibold text-slate-900 sm:text-xl">
         Company &amp; Sender Identity
       </h2>
 
       <div className="mt-3">
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold ${badgeClass}`}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold sm:text-base ${badgeClass}`}
         >
           <span aria-hidden="true">{badgeSymbol}</span>
           <span>{badgeLabel}</span>
         </span>
       </div>
 
-      <p className="mt-2.5 text-xs font-medium text-slate-700">{registryText}</p>
-      <p className="mt-1 text-xs text-slate-600">
+      <p className="mt-2.5 text-sm font-medium text-slate-700">{registryText}</p>
+      <p className="mt-1 text-sm text-slate-600">
         Claimed company:{" "}
         <span className="break-words font-medium text-slate-900 [overflow-wrap:anywhere]">
           {companyFindings.claimed_company ?? "Not provided"}
         </span>
       </p>
 
-      <p className="mt-3 break-words text-xs leading-relaxed text-slate-700 [overflow-wrap:anywhere]">
+      <p className="mt-3 break-words text-sm leading-relaxed text-slate-700 [overflow-wrap:anywhere]">
         {note}
       </p>
     </section>

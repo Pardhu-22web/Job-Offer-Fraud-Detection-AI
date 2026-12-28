@@ -767,4 +767,49 @@ describe("Phase 9.4 Explainable Results Dashboard", () => {
       expect(row.className).toContain("gap-x-3");
     }
   });
+
+  it("uses 7:5 side-by-side layout for ScoreBreakdown and RecommendedActions and adapts SignalsList columns", () => {
+    const sig1 = {
+      family: "credential_theft" as const,
+      rule_id: "cred_otp_request",
+      severity: "critical" as const,
+      reason: "Requests OTP.",
+      redacted_evidence: "OTP [REDACTED]",
+    };
+    const sig2 = {
+      family: "upfront_payment" as const,
+      rule_id: "pay_pre_employment_fee",
+      severity: "critical" as const,
+      reason: "Requests fee.",
+      redacted_evidence: "fee $50",
+    };
+
+    const { container, rerender } = render(
+      <AnalysisResult result={makeResult({ detected_signals: [sig1] })} />,
+    );
+
+    const scoreWrapper = screen
+      .getByRole("heading", { name: /fraud risk score breakdown/i })
+      .closest("section")?.parentElement;
+    const actionsWrapper = screen
+      .getByRole("heading", { name: /recommended next steps/i })
+      .closest("section")?.parentElement;
+    expect(scoreWrapper?.className).toContain("xl:col-span-7");
+    expect(actionsWrapper?.className).toContain("xl:col-span-5");
+    expect(scoreWrapper?.parentElement?.className).toContain("xl:grid-cols-12");
+
+    // Single signal stays full-width (no lg:grid-cols-2)
+    const signalsSectionSingle = screen
+      .getByRole("heading", { name: /detected behavioral signals/i })
+      .closest("section");
+    expect(signalsSectionSingle?.querySelector("ul")?.className).not.toContain("lg:grid-cols-2");
+
+    // Multiple signals switch to 2 columns on lg+
+    rerender(<AnalysisResult result={makeResult({ detected_signals: [sig1, sig2] })} />);
+    const signalsSectionMulti = screen
+      .getByRole("heading", { name: /detected behavioral signals/i })
+      .closest("section");
+    expect(signalsSectionMulti?.querySelector("ul")?.className).toContain("lg:grid-cols-2");
+    expect(container.querySelectorAll("li").length).toBeGreaterThanOrEqual(2);
+  });
 });

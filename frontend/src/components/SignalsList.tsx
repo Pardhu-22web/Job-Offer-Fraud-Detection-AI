@@ -8,36 +8,36 @@ interface SignalsListProps {
 
 function SignalItems({ signals }: { signals: DetectedSignalResponse[] }) {
   return (
-    <ul className="mt-3 space-y-3">
+    <ul className={`mt-3 grid grid-cols-1 gap-3 ${signals.length > 1 ? "lg:grid-cols-2" : ""}`}>
       {signals.map((signal, idx) => {
         const sevMeta = SIGNAL_SEVERITY_META[signal.severity];
         const familyLabel = SIGNAL_FAMILY_LABELS[signal.family];
         return (
           <li
             key={`${signal.rule_id}-${idx}`}
-            className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5"
+            className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5"
           >
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${sevMeta.className}`}
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${sevMeta.className}`}
               >
                 <span aria-hidden="true">{sevMeta.symbol}</span>
                 <span>{sevMeta.label}</span>
               </span>
-              <span className="text-xs font-semibold text-slate-900">{familyLabel}</span>
-              <span className="break-all rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
+              <span className="text-sm font-semibold text-slate-900">{familyLabel}</span>
+              <span className="break-all rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-xs text-slate-700">
                 {signal.rule_id}
               </span>
             </div>
-            <p className="mt-2 break-words text-xs leading-relaxed text-slate-800 [overflow-wrap:anywhere]">
+            <p className="mt-2 break-words text-sm leading-relaxed text-slate-800 [overflow-wrap:anywhere]">
               {signal.reason}
             </p>
             {signal.redacted_evidence ? (
               <div className="mt-2 rounded border border-slate-200 bg-white px-2.5 py-1.5">
-                <span className="block text-[11px] font-medium uppercase tracking-wide text-slate-600">
+                <span className="block text-xs font-medium uppercase tracking-wide text-slate-600">
                   Redacted evidence
                 </span>
-                <code className="mt-0.5 block break-words font-mono text-xs text-slate-800 [overflow-wrap:anywhere]">
+                <code className="mt-0.5 block break-words font-mono text-sm leading-relaxed text-slate-800 [overflow-wrap:anywhere]">
                   {signal.redacted_evidence}
                 </code>
               </div>
@@ -56,16 +56,16 @@ export function SignalsList({ signals, additionalSignals = [] }: SignalsListProp
       className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 id="detected-signals-heading" className="text-sm font-semibold text-slate-900">
+        <h3 id="detected-signals-heading" className="text-base font-semibold text-slate-900">
           Detected Behavioral Signals
         </h3>
-        <span className="text-xs tabular-nums text-slate-600">
+        <span className="text-sm tabular-nums text-slate-600">
           {signals.length} {signals.length === 1 ? "signal" : "signals"}
         </span>
       </div>
 
       {signals.length === 0 ? (
-        <p className="mt-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
+        <p className="mt-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm leading-relaxed text-slate-700">
           No rule-based behavioral warning signals were triggered. This does not guarantee that the
           offer is legitimate — review authenticity and unknown checks below.
         </p>
@@ -79,15 +79,15 @@ export function SignalsList({ signals, additionalSignals = [] }: SignalsListProp
           className="mt-4 border-t border-slate-200 pt-4"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h4 id="additional-signals-heading" className="text-xs font-semibold text-slate-900">
+            <h4 id="additional-signals-heading" className="text-sm font-semibold text-slate-900">
               Additional Detected Signals (Explainability Only)
             </h4>
-            <span className="text-[11px] tabular-nums text-slate-600">
+            <span className="text-xs tabular-nums text-slate-600">
               {additionalSignals.length}{" "}
               {additionalSignals.length === 1 ? "match" : "matches"}
             </span>
           </div>
-          <p className="mt-1 text-[11px] text-slate-600">
+          <p className="mt-1 max-w-[90ch] text-xs leading-relaxed text-slate-600 sm:text-sm">
             These additional rules matched within already-flagged families. They are displayed for
             transparency only and did not add extra risk points or count as independent
             corroboration.

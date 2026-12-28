@@ -58,7 +58,7 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
       </p>
 
       {/* 1. At-a-glance Dual-Pillar Assessment */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-5">
         <RiskSummaryCard
           riskLevel={result.risk_level}
           riskScore={result.risk_score}
@@ -72,7 +72,7 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
       {isLowRiskWithTrustedConflict ? (
         <div
           role="alert"
-          className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-950"
+          className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm leading-relaxed text-rose-950"
         >
           <p className="font-semibold">
             <span aria-hidden="true" className="mr-1.5">
@@ -88,11 +88,15 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
         </div>
       ) : null}
 
-      {/* 2. Fraud Risk Score Breakdown (reconciled G1–G6) */}
-      <ScoreBreakdown breakdown={result.score_breakdown} />
-
-      {/* 3. Recommended Next Steps */}
-      <RecommendedActions actions={result.recommended_user_actions} />
+      {/* 2 & 3. Fraud Risk Score Breakdown (reconciled G1–G6) & Recommended Next Steps */}
+      <div className="grid grid-cols-1 gap-4 lg:gap-5 xl:grid-cols-12">
+        <div className="min-w-0 xl:col-span-7 [&>section]:h-full">
+          <ScoreBreakdown breakdown={result.score_breakdown} />
+        </div>
+        <div className="min-w-0 xl:col-span-5 [&>section]:h-full">
+          <RecommendedActions actions={result.recommended_user_actions} />
+        </div>
+      </div>
 
       {/* 4. Behavioral Signals + Additional Explainability-Only Matches */}
       <SignalsList
@@ -101,7 +105,7 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
       />
 
       {/* 5. URL & Domain Evidence */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-5">
         <CompanyFindingCard companyFindings={result.company_findings} />
         <URLFindingsCard urlFindings={result.url_findings} />
       </div>

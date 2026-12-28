@@ -48,7 +48,7 @@ export function ErrorBanner({ error, onDismiss }: ErrorBannerProps) {
   return (
     <div
       role="alert"
-      className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-950"
+      className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-950 sm:text-base"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -58,9 +58,9 @@ export function ErrorBanner({ error, onDismiss }: ErrorBannerProps) {
             </span>
             {title}
           </p>
-          <p className="mt-1 break-words text-xs text-rose-900 [overflow-wrap:anywhere]">{body}</p>
+          <p className="mt-1 break-words text-sm leading-relaxed text-rose-900 [overflow-wrap:anywhere]">{body}</p>
           {validationErrors.length > 0 && (
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-rose-900">
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-rose-900">
               {validationErrors.map((item, idx) => (
                 <li key={`${item.type}-${idx}`} className="break-words [overflow-wrap:anywhere]">
                   {item.loc.length > 0 ? (
@@ -72,7 +72,7 @@ export function ErrorBanner({ error, onDismiss }: ErrorBannerProps) {
             </ul>
           )}
           {error.validationDetail?.truncated ? (
-            <p className="mt-1.5 text-xs text-rose-800">
+            <p className="mt-1.5 text-sm text-rose-800">
               Additional validation errors were omitted ({error.validationDetail.omitted_count ?? 0}{" "}
               truncated).
             </p>
@@ -82,7 +82,7 @@ export function ErrorBanner({ error, onDismiss }: ErrorBannerProps) {
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss error"
-          className="shrink-0 rounded border border-rose-300 bg-white px-2 py-1 text-xs font-medium text-rose-900 hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-1"
+          className="shrink-0 rounded border border-rose-300 bg-white px-2.5 py-1 text-sm font-medium text-rose-900 hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-1"
         >
           Dismiss
         </button>

@@ -62,18 +62,18 @@ export function CompanyFindingCard({ companyFindings }: CompanyFindingCardProps)
       className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="company-findings-heading" className="text-sm font-semibold text-slate-900">
+        <h3 id="company-findings-heading" className="text-base font-semibold text-slate-900">
           Company &amp; Domain Provenance
         </h3>
         <span
-          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass}`}
+          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badgeClass}`}
         >
           <span aria-hidden="true">{badgeSymbol}</span>
           <span>{badgeLabel}</span>
         </span>
       </div>
 
-      <dl className="mt-3 space-y-2 text-xs">
+      <dl className="mt-3 space-y-2 text-sm">
         <div>
           <dt className="font-medium text-slate-600">Claimed company</dt>
           <dd className="mt-0.5 break-words text-slate-900 [overflow-wrap:anywhere]">
@@ -92,7 +92,7 @@ export function CompanyFindingCard({ companyFindings }: CompanyFindingCardProps)
                   key={source}
                   className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5"
                 >
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                     {DOMAIN_PROVENANCE_SOURCE_LABELS[source]}
                   </p>
                   <ul className="mt-1.5 space-y-1.5">
@@ -103,11 +103,11 @@ export function CompanyFindingCard({ companyFindings }: CompanyFindingCardProps)
                           key={`${source}-${item.domain}-${idx}`}
                           className="flex flex-wrap items-center justify-between gap-2"
                         >
-                          <code className="break-all rounded border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] text-slate-900">
+                          <code className="break-all rounded border border-slate-200 bg-white px-2 py-0.5 font-mono text-xs text-slate-900">
                             {item.domain}
                           </code>
                           <span
-                            className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${catMeta.className}`}
+                            className={`rounded-full border px-2 py-0.5 text-xs font-medium ${catMeta.className}`}
                           >
                             {catMeta.label}
                           </span>
@@ -129,7 +129,7 @@ export function CompanyFindingCard({ companyFindings }: CompanyFindingCardProps)
                 <ul className="flex flex-wrap gap-1.5">
                   {companyFindings.checked_domains.map((domain, idx) => (
                     <li key={`${domain}-${idx}`}>
-                      <code className="inline-block break-all rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-800">
+                      <code className="inline-block break-all rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-800">
                         {domain}
                       </code>
                     </li>
@@ -141,11 +141,11 @@ export function CompanyFindingCard({ companyFindings }: CompanyFindingCardProps)
         )}
       </dl>
 
-      <p className="mt-3 break-words text-xs leading-relaxed text-slate-800 [overflow-wrap:anywhere]">
+      <p className="mt-3 break-words text-sm leading-relaxed text-slate-800 [overflow-wrap:anywhere]">
         {companyFindings.explanation}
       </p>
 
-      <p className="mt-3 border-t border-slate-100 pt-2.5 text-[11px] text-slate-600">
+      <p className="mt-3 border-t border-slate-100 pt-2.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
         {summaryNote}
       </p>
     </section>

@@ -44,4 +44,26 @@ describe("App shell", () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("uses full-viewport fluid gutters without outer max-w-4xl container caps", () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(healthOkResponse());
+    const { container } = render(<App fetchImpl={fetchMock} />);
+
+    const headerInner = container.querySelector("header > div");
+    const main = screen.getByRole("main");
+    const footerInner = container.querySelector("footer > div");
+
+    for (const el of [headerInner, main, footerInner]) {
+      expect(el).not.toBeNull();
+      expect(el?.className).toContain("w-full");
+      expect(el?.className).toContain("lg:px-8");
+      expect(el?.className).toContain("xl:px-10");
+      expect(el?.className).not.toContain("max-w-4xl");
+    }
+
+    const companyFieldWrapper = screen.getByLabelText(/claimed company/i).closest("div.grid");
+    expect(companyFieldWrapper?.className).toContain("lg:grid-cols-3");
+    const urlFieldWrapper = screen.getByLabelText(/application url/i).parentElement;
+    expect(urlFieldWrapper?.className).toContain("lg:col-span-1");
+  });
 });
