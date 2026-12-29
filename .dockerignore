@@ -1,0 +1,62 @@
+# Git & VCS
+.git
+.gitignore
+
+# Python virtual environments & caches
+.venv
+venv
+env
+**/__pycache__
+**/*.py[cod]
+**/*$py.class
+.pytest_cache
+.mypy_cache
+*.tsbuildinfo
+
+# Secrets & local env files (never enter build context, including nested dirs)
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/secrets.*
+**/credentials.json
+
+# Research data, training models, reports & notebooks
+data
+notebooks
+reports
+models/phase6_2
+models/**/*.joblib
+models/**/*.pkl
+models/**/*.pickle
+!models/baselines/manifest.json
+
+# Tests, docs, compose configs & review artifacts
+tests
+docs
+phase*_review*
+*.zip
+README.md
+.coderabbit.yaml
+docker-compose.yml
+Dockerfile
+
+# Frontend non-source build/test artifacts
+frontend/node_modules
+frontend/dist
+frontend/coverage
+frontend/tests
+
+# OS / editor noise
+**/.DS_Store
+**/Thumbs.db
+**/desktop.ini
+**/.vscode
+**/.idea
+**/*.log
+**/*.tmp
+**/*.temp
+**/*.swp
+**/*.swo
+**/*~

@@ -44,4 +44,4 @@ The `verified_runtime_versions` field in `manifest.json` records the **verified 
 2. Verify checksums prior to packaging or deployment against `models/baselines/manifest.json`.
    - Any missing file, symlink, path escape, invalid manifest, size mismatch, or SHA-256 mismatch **fails closed before `joblib.load()` is ever called**.
 3. For production deployments, set `FAIL_ON_DEGRADED_STARTUP=true` so a missing, corrupted, or unverified model aborts startup instead of serving degraded responses.
-4. For future container builds / releases (Phase 10.8B), copy or mount `models/baselines/manifest.json` and the two `.joblib` files read-only inside the container image or host volume, ensuring build steps fail immediately on checksum mismatch.
+4. For container builds and Docker Compose production deployment, follow [deployment.md](./deployment.md) (mounts `models/baselines/*.joblib` read-only while keeping `manifest.json` read-only inside the image and setting `FAIL_ON_DEGRADED_STARTUP=true`).

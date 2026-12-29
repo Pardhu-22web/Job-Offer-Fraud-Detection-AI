@@ -1,0 +1,94 @@
+# Production Caddyfile — Job Offer Fraud Detection
+# Validation: Successfully checked with Caddy 2.10 using the built proxy image.
+# Re-run caddy validate after any configuration or image-version changes.
+# See docs/deployment.md for production deployment and verification steps.
+
+{$SITE_ADDRESS} {
+	# Privacy-hardened structured JSON access logs:
+	# - Standard Caddy access logs never record request or response bodies.
+	# - Deletes client IPs, request headers (Cookie/Authorization/X-Forwarded-For/Referer/UA),
+	#   query strings, TLS metadata, and response headers.
+	# - Retains operational fields: timestamp, method, query-stripped URI path, status, duration, size.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>headers delete
+				request>uri regexp "[?].*" ""
+				request>tls delete
+				resp_headers delete
+			}
+		}
+	}
+
+	# Mutually exclusive API route block: preserves backend Phase 10.7 security headers
+	# (`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Cache-Control: no-store`,
+	# `Pragma: no-cache`, `HSTS`, `Retry-After`) verbatim without overwriting them.
+	handle /api/* {
+		header -Server
+
+		# Exact binary match to backend MAX_REQUEST_BODY_BYTES=262144 (256 KiB, not SI 256 KB).
+		request_body {
+			max_size 256KiB
+		}
+
+		reverse_proxy backend:8000 {
+			transport http {
+				dial_timeout 5s
+				read_timeout 30s
+				write_timeout 30s
+			}
+		}
+	}
+
+	# Ensure Caddy-generated 413 responses from `max_size 256KiB` carry strict API security headers.
+	handle_errors {
+		@payload_too_large expression `{err.status_code} == 413`
+		handle @payload_too_large {
+			header {
+				Content-Type "application/json"
+				X-Content-Type-Options "nosniff"
+				X-Frame-Options "DENY"
+				Referrer-Policy "no-referrer"
+				Permissions-Policy "camera=(), microphone=(), geolocation=()"
+				X-Permitted-Cross-Domain-Policies "none"
+				Strict-Transport-Security "max-age=31536000; includeSubDomains"
+				Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+				Cache-Control "no-store"
+				Pragma "no-cache"
+				-Server
+			}
+			respond `{"detail":"Request body exceeds maximum allowed size of 262144 bytes."}` 413
+		}
+	}
+
+	# Mutually exclusive SPA static-asset block: strict script CSP with inline styles
+	# permitted solely for the two dynamic progress-bar width styles in RiskSummaryCard
+	# and ScoreBreakdown. No API `default-src 'none'` bleed onto HTML responses.
+	handle {
+		header {
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "no-referrer"
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+			X-Permitted-Cross-Domain-Policies "none"
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'"
+			-Server
+		}
+
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+
+		@html path / /index.html
+		header @html Cache-Control "no-cache"
+
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

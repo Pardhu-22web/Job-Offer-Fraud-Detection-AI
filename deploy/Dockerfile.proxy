@@ -1,0 +1,30 @@
+# Multi-stage frontend build + Caddy 2 reverse proxy image.
+# Note: Verify exact patch tags and optionally pin @sha256:<digest> from Docker Hub
+# before production promotion (see docs/deployment.md). Do not invent digests.
+
+FROM node:24.15.0-alpine AS frontend-builder
+
+WORKDIR /build
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY frontend/index.html frontend/tsconfig.json frontend/vite.config.ts ./
+COPY frontend/src/ ./src/
+
+# Force same-origin relative /api/v1/... requests through Caddy (zero CORS friction).
+ENV VITE_API_BASE_URL=""
+RUN npm run build
+
+
+FROM caddy:2.10-alpine AS proxy
+
+# Default official Caddy image user (root) is kept so named volumes (/data, /config)
+# remain writable for automatic TLS issuance/renewal and binding :80/:443 works with
+# cap_drop: [ALL] + cap_add: [NET_BIND_SERVICE].
+COPY --from=frontend-builder /build/dist /srv
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+
+RUN chmod -R a+rX,go-w /srv && chmod 0444 /etc/caddy/Caddyfile
+
+EXPOSE 80 443 443/udp
