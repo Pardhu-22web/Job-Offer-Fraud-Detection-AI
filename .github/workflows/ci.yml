@@ -51,7 +51,14 @@ jobs:
       - name: Audit Python dependencies (pip-audit)
         run: |
           python -m pip install pip-audit
-          pip-audit -r requirements.txt
+          # Production runtime dependencies: strict audit with zero ignored vulnerabilities.
+          pip-audit -r requirements-runtime.txt
+          # Dev/research/test dependencies: temporary narrow exception for GHSA-rr9w-vmjp-9cg9
+          # (CVE-2026-137940, Pillow 13.0.0 transitive via matplotlib==3.11.2).
+          # Pillow is absent from requirements-runtime.txt and the Docker backend image,
+          # and the codebase does not use ImageMath or decode untrusted images.
+          # Remove --ignore-vuln GHSA-rr9w-vmjp-9cg9 once a verified patched Pillow release is on PyPI.
+          pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   frontend:
     name: Frontend Checks, Tests & Build
