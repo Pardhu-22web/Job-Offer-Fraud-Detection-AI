@@ -27,6 +27,7 @@ Trained `.joblib` model binaries are intentionally excluded from Git (`.gitignor
 - **Skipped only when approved `.joblib` (or `data/`) files are absent:**
   - `tests/test_api_routes.py` — `test_real_pipeline_smoke_test_end_to_end`
   - `tests/test_pipeline.py` — live-baseline portion of `test_no_network_imports_and_live_baseline_smoke` (after the network-import check passes)
+  - `tests/test_baseline_pipeline.py` — `test_loader_excludes_locked_test_split` (synthetic `test_loader_excludes_locked_test_split_synthetic` always runs)
   - `tests/test_ml_predictor.py` — real baseline prediction test
   - `tests/test_model_integrity.py` — real approved artifact load test
   - `tests/test_ood_detector.py` — real baseline vocabulary test

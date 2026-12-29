@@ -2,12 +2,16 @@
 Unit tests for Phase 5.2 evaluation metrics and leakage-safe baseline pipelines.
 """
 
+from pathlib import Path
+import tempfile
 import unittest
 
 import numpy as np
+import pandas as pd
 from sklearn.exceptions import NotFittedError
 from sklearn.utils.validation import check_is_fitted
 
+from src.data.create_splits import NORMALIZED_DATA_PATH, SPLIT_ASSIGNMENTS_PATH
 from src.evaluation.metrics import evaluate_predictions, get_continuous_scores
 from src.models.train_baselines import (
     MODEL_SPECS,
@@ -137,7 +141,81 @@ class TestBaselinePipelinesAndLeakageGuard(unittest.TestCase):
         self.assertEqual(svm_type, "decision_function")
         self.assertEqual(svm_scores.shape, (1,))
 
+    def test_loader_excludes_locked_test_split_synthetic(self) -> None:
+        rows = [
+            # Locked test split (fold 0) — must be excluded from both returned frames.
+            {"job_id": 1, "dup_group_id": "G_TEST_1", "label": 0, "fold": 0, "split": "test", "normalized_text": "lockedtestonlysentinel alpha"},
+            {"job_id": 2, "dup_group_id": "G_TEST_2", "label": 1, "fold": 0, "split": "test", "normalized_text": "lockedtestonlysentinel beta"},
+            # Validation split (fold 1).
+            {"job_id": 3, "dup_group_id": "G_VAL_1", "label": 0, "fold": 1, "split": "validation", "normalized_text": "validation legit engineer"},
+            {"job_id": 4, "dup_group_id": "G_VAL_2", "label": 1, "fold": 1, "split": "validation", "normalized_text": "validation suspicious fee"},
+        ]
+        # Train split (folds 2..6), two distinct groups per fold.
+        job_id = 5
+        for fold in (2, 3, 4, 5, 6):
+            for idx, lbl in enumerate((0, 1)):
+                rows.append(
+                    {
+                        "job_id": job_id,
+                        "dup_group_id": f"G_TR_{fold}_{idx}",
+                        "label": lbl,
+                        "fold": fold,
+                        "split": "train",
+                        "normalized_text": f"train fold {fold} sample {idx}",
+                    }
+                )
+                job_id += 1
+
+        df_all = pd.DataFrame(rows)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            norm_path = tmp_dir / "normalized.csv"
+            splits_path = tmp_dir / "splits.csv"
+            df_all[["job_id", "normalized_text", "label", "dup_group_id"]].to_csv(norm_path, index=False)
+            df_all[["job_id", "dup_group_id", "label", "fold", "split"]].to_csv(splits_path, index=False)
+
+            train_df, val_df, meta = load_train_and_validation_only(
+                data_path=norm_path,
+                splits_path=splits_path,
+            )
+
+        self.assertEqual(len(train_df), 10)
+        self.assertEqual(len(val_df), 2)
+        self.assertTrue((train_df["split"] == "train").all())
+        self.assertTrue((val_df["split"] == "validation").all())
+        self.assertEqual(set(train_df["fold"].unique()), {2, 3, 4, 5, 6})
+        self.assertEqual(set(val_df["fold"].unique()), {1})
+        self.assertFalse((train_df["fold"] == 0).any())
+        self.assertFalse((val_df["fold"] == 0).any())
+        self.assertEqual(meta["locked_test_rows_excluded"], 2)
+        self.assertEqual(meta["train_rows"], 10)
+        self.assertEqual(meta["validation_rows"], 2)
+        self.assertEqual(meta["train_groups"], 10)
+        self.assertEqual(meta["validation_groups"], 2)
+        self.assertEqual(meta["train_suspicious"], 5)
+        self.assertEqual(meta["validation_suspicious"], 1)
+        self.assertTrue(
+            set(train_df["dup_group_id"]).isdisjoint(set(val_df["dup_group_id"]))
+        )
+        self.assertTrue(
+            set(train_df["dup_group_id"]).isdisjoint({"G_TEST_1", "G_TEST_2"})
+        )
+        self.assertTrue(
+            set(val_df["dup_group_id"]).isdisjoint({"G_TEST_1", "G_TEST_2"})
+        )
+        self.assertFalse(
+            train_df["normalized_text"].str.contains("lockedtestonlysentinel").any()
+        )
+        self.assertFalse(
+            val_df["normalized_text"].str.contains("lockedtestonlysentinel").any()
+        )
+
     def test_loader_excludes_locked_test_split(self) -> None:
+        if not (NORMALIZED_DATA_PATH.exists() and SPLIT_ASSIGNMENTS_PATH.exists()):
+            self.skipTest(
+                "Processed dataset or split manifest not present locally; "
+                "skipping real-dataset loader integration test."
+            )
         train_df, val_df, meta = load_train_and_validation_only()
         self.assertTrue((train_df["split"] == "train").all())
         self.assertTrue((val_df["split"] == "validation").all())

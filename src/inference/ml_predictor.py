@@ -328,8 +328,23 @@ def _resolve_allowlisted_path(model_name: str) -> Path:
         raise ValueError(
             f"Model {model_name!r} is not allowlisted; expected one of {sorted(ALLOWED_MODEL_PATHS)}."
         )
+    raw_path = ALLOWED_MODEL_PATHS[model_name]
+    label = f"Approved model artifact for {model_name!r}"
+    if raw_path.is_symlink():
+        raise ValueError(f"{label} must not be a symbolic link.")
+    try:
+        lstat_mode = os.lstat(raw_path).st_mode
+    except FileNotFoundError:
+        # Defer missing-artifact handling so load_model_manifest() runs first
+        # and _check_confined_non_symlink() enforces missing/regular-file checks.
+        lstat_mode = None
+    except OSError:
+        raise ValueError(f"{label} could not be inspected safely.") from None
+    if lstat_mode is not None and stat.S_ISLNK(lstat_mode):
+        raise ValueError(f"{label} must not be a symbolic link.")
+
     allowed_dir = BASELINES_DIR.resolve()
-    candidate = ALLOWED_MODEL_PATHS[model_name].resolve()
+    candidate = raw_path.resolve()
     if candidate.parent != allowed_dir or not candidate.is_relative_to(allowed_dir):
         raise ValueError(f"Resolved artifact path for {model_name!r} is outside the allowlisted directory.")
     return candidate
