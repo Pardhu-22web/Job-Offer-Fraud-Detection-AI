@@ -12,7 +12,7 @@ Triggered on `push` and `pull_request` to `master` and `main`, plus manual `work
 
 | Job | What It Verifies |
 |---|---|
-| **`backend`** | Python `3.14.2`, `pip install -r requirements.txt`, `pip check`, full `unittest` suite, and `pip-audit -r requirements.txt`. |
+| **`backend`** | Python `3.14`, `pip install -r requirements.txt`, `pip check`, full `unittest` suite, and `pip-audit -r requirements.txt`. |
 | **`frontend`** | Node `24.15.0`, `npm ci --no-fund`, `npm run typecheck`, `npm test`, `npm run build`, and `npm audit --omit=dev --audit-level=high`. |
 | **`docker-validate`** | Copies `.env.production.example` to a temporary `.env.production`, runs `docker compose --env-file .env.production config --quiet`, builds `backend` and `proxy` images, validates `deploy/Caddyfile` via `--entrypoint caddy`, verifies backend UID/GID `10001`, verifies runtime-only isolation (`pandas`, `matplotlib`, `seaborn`, `httpx` absent), and confirms no `.joblib`, `.pkl`, `.pickle`, `.env*`, `.pem`, `.key`, or `.p12` files entered either image (while `manifest.json` is present in `backend`). |
 | **`secret-scan`** | Runs Gitleaks against repository history (`fetch-depth: 0`) with summary/artifact uploads disabled. |
