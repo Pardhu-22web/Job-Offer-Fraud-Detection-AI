@@ -352,7 +352,11 @@ class TestAnalyzeEndpoint(unittest.TestCase):
 
     def test_content_type_and_docs_routes_unaffected(self) -> None:
         pipeline = MagicMock(spec=HybridDetectionPipeline)
-        app = create_app(settings=APISettings(api_docs_enabled=True), pipeline=pipeline)
+        # Disable rate limiting here so 13+ content-type cases can run on one app instance.
+        app = create_app(
+            settings=APISettings(api_docs_enabled=True, rate_limit_enabled=False),
+            pipeline=pipeline,
+        )
 
         with TestClient(app) as client:
             for ct in (
@@ -408,7 +412,8 @@ class TestAnalyzeEndpoint(unittest.TestCase):
 
     def test_oversized_and_multibyte_utf8_body_returns_413(self) -> None:
         pipeline = MagicMock(spec=HybridDetectionPipeline)
-        settings = APISettings(max_request_body_bytes=1_024)
+        # Disable rate limiting here so 12+ body-size boundary cases can run on one app instance.
+        settings = APISettings(max_request_body_bytes=1_024, rate_limit_enabled=False)
         app = create_app(settings=settings, pipeline=pipeline)
 
         with TestClient(app) as client:

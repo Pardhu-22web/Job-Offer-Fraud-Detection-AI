@@ -9,11 +9,20 @@ import tempfile
 import unittest
 
 from src.api.config import (
+    DEFAULT_ANALYZE_RATE_LIMIT_BURST,
+    DEFAULT_ANALYZE_RATE_LIMIT_RPM,
     DEFAULT_API_DOCS_ENABLED,
     DEFAULT_API_HOST,
     DEFAULT_API_PORT,
     DEFAULT_CORS_ALLOWED_ORIGINS,
+    DEFAULT_HEALTH_RATE_LIMIT_BURST,
+    DEFAULT_HEALTH_RATE_LIMIT_RPM,
+    DEFAULT_HSTS_ENABLED,
+    DEFAULT_MAX_CONCURRENT_ANALYSES,
     DEFAULT_MAX_REQUEST_BODY_BYTES,
+    DEFAULT_RATE_LIMIT_ENABLED,
+    DEFAULT_RATE_LIMIT_MAX_CLIENTS,
+    DEFAULT_TRUSTED_PROXY_CIDRS,
     APISettings,
     load_api_settings,
 )
@@ -32,6 +41,17 @@ class TestAPIConfig(unittest.TestCase):
         self.assertEqual(settings.max_request_body_bytes, 262_144)
         self.assertIsNone(settings.trusted_registry_path)
         self.assertEqual(settings.api_docs_enabled, DEFAULT_API_DOCS_ENABLED)
+        self.assertEqual(settings.rate_limit_enabled, DEFAULT_RATE_LIMIT_ENABLED)
+        self.assertEqual(settings.analyze_rate_limit_rpm, DEFAULT_ANALYZE_RATE_LIMIT_RPM)
+        self.assertEqual(settings.analyze_rate_limit_burst, DEFAULT_ANALYZE_RATE_LIMIT_BURST)
+        self.assertEqual(settings.health_rate_limit_rpm, DEFAULT_HEALTH_RATE_LIMIT_RPM)
+        self.assertEqual(settings.health_rate_limit_burst, DEFAULT_HEALTH_RATE_LIMIT_BURST)
+        self.assertEqual(settings.rate_limit_max_clients, DEFAULT_RATE_LIMIT_MAX_CLIENTS)
+        self.assertEqual(settings.max_concurrent_analyses, DEFAULT_MAX_CONCURRENT_ANALYSES)
+        self.assertEqual(settings.trusted_proxy_cidrs, DEFAULT_TRUSTED_PROXY_CIDRS)
+        self.assertEqual(settings.trusted_proxy_cidrs, ())
+        self.assertEqual(settings.hsts_enabled, DEFAULT_HSTS_ENABLED)
+        self.assertFalse(settings.hsts_enabled)
         with self.assertRaises(FrozenInstanceError):
             settings.api_port = 9000  # type: ignore[misc]
 
@@ -44,6 +64,15 @@ class TestAPIConfig(unittest.TestCase):
                 "MAX_REQUEST_BODY_BYTES": "131072",
                 "TRUSTED_REGISTRY_PATH": "trusted.json",
                 "API_DOCS_ENABLED": "false",
+                "RATE_LIMIT_ENABLED": "false",
+                "ANALYZE_RATE_LIMIT_RPM": "60",
+                "ANALYZE_RATE_LIMIT_BURST": "15",
+                "HEALTH_RATE_LIMIT_RPM": "240",
+                "HEALTH_RATE_LIMIT_BURST": "40",
+                "RATE_LIMIT_MAX_CLIENTS": "5000",
+                "MAX_CONCURRENT_ANALYSES": "4",
+                "TRUSTED_PROXY_CIDRS": "127.0.0.1/32, 10.0.0.5/8, 10.0.0.0/8, ::ffff:192.0.2.1/128",
+                "HSTS_ENABLED": "true",
                 "MODEL_ARTIFACT_PATH": "C:/evil/arbitrary_model.joblib",
             }
         )
@@ -56,6 +85,15 @@ class TestAPIConfig(unittest.TestCase):
         self.assertEqual(settings.max_request_body_bytes, 131_072)
         self.assertIsInstance(settings.trusted_registry_path, Path)
         self.assertFalse(settings.api_docs_enabled)
+        self.assertFalse(settings.rate_limit_enabled)
+        self.assertEqual(settings.analyze_rate_limit_rpm, 60)
+        self.assertEqual(settings.analyze_rate_limit_burst, 15)
+        self.assertEqual(settings.health_rate_limit_rpm, 240)
+        self.assertEqual(settings.health_rate_limit_burst, 40)
+        self.assertEqual(settings.rate_limit_max_clients, 5000)
+        self.assertEqual(settings.max_concurrent_analyses, 4)
+        self.assertEqual(settings.trusted_proxy_cidrs, ("127.0.0.1/32", "10.0.0.0/8", "192.0.2.1/32"))
+        self.assertTrue(settings.hsts_enabled)
         self.assertFalse(hasattr(settings, "model_artifact_path"))
 
     def test_invalid_config_values_raise(self) -> None:
@@ -89,6 +127,22 @@ class TestAPIConfig(unittest.TestCase):
             {"CORS_ALLOWED_ORIGINS": "https://user:pass@example.com"},
             {"CORS_ALLOWED_ORIGINS": "http://localhost:5173,"},
             {"API_DOCS_ENABLED": "maybe"},
+            {"RATE_LIMIT_ENABLED": "maybe"},
+            {"HSTS_ENABLED": "maybe"},
+            {"ANALYZE_RATE_LIMIT_RPM": "0"},
+            {"ANALYZE_RATE_LIMIT_RPM": "6001"},
+            {"ANALYZE_RATE_LIMIT_RPM": "\u0663\u0660"},
+            {"ANALYZE_RATE_LIMIT_BURST": "0"},
+            {"HEALTH_RATE_LIMIT_RPM": "0"},
+            {"HEALTH_RATE_LIMIT_BURST": "1001"},
+            {"RATE_LIMIT_MAX_CLIENTS": "99"},
+            {"MAX_CONCURRENT_ANALYSES": "0"},
+            {"MAX_CONCURRENT_ANALYSES": "65"},
+            {"TRUSTED_PROXY_CIDRS": "0.0.0.0/0"},
+            {"TRUSTED_PROXY_CIDRS": "::/0"},
+            {"TRUSTED_PROXY_CIDRS": "::ffff:0:0/96"},
+            {"TRUSTED_PROXY_CIDRS": "not-a-cidr"},
+            {"TRUSTED_PROXY_CIDRS": "10.0.0.0/8,"},
             {"TRUSTED_REGISTRY_PATH": "bad\x00path.json"},
         ]
         for env in invalid_envs:
@@ -99,6 +153,10 @@ class TestAPIConfig(unittest.TestCase):
             APISettings(api_port=True)  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
             APISettings(max_request_body_bytes=True)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            APISettings(max_concurrent_analyses=True)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            APISettings(analyze_rate_limit_rpm=True)  # type: ignore[arg-type]
 
         # Valid IPv4, bare IPv6, and DNS hostnames + IPv6 CORS origin accepted
         ipv6_settings = load_api_settings(

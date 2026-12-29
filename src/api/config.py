@@ -28,10 +28,25 @@ DEFAULT_API_PORT = 8000
 DEFAULT_CORS_ALLOWED_ORIGINS: tuple[str, ...] = ("http://localhost:5173",)
 DEFAULT_MAX_REQUEST_BODY_BYTES = 262_144  # 256 KiB
 DEFAULT_API_DOCS_ENABLED = True
+DEFAULT_RATE_LIMIT_ENABLED = True
+DEFAULT_ANALYZE_RATE_LIMIT_RPM = 30
+DEFAULT_ANALYZE_RATE_LIMIT_BURST = 10
+DEFAULT_HEALTH_RATE_LIMIT_RPM = 120
+DEFAULT_HEALTH_RATE_LIMIT_BURST = 30
+DEFAULT_RATE_LIMIT_MAX_CLIENTS = 10_000
+DEFAULT_MAX_CONCURRENT_ANALYSES = 8
+DEFAULT_TRUSTED_PROXY_CIDRS: tuple[str, ...] = ()
+DEFAULT_HSTS_ENABLED = False
 API_VERSION = "0.1.0"
 
 MIN_REQUEST_BODY_BYTES = 1_024        # 1 KiB
 MAX_ALLOWED_REQUEST_BODY_BYTES = 10_485_760  # 10 MiB
+MAX_ANALYZE_RATE_LIMIT_RPM = 6_000
+MAX_HEALTH_RATE_LIMIT_RPM = 10_000
+MAX_RATE_LIMIT_BURST = 1_000
+MIN_RATE_LIMIT_MAX_CLIENTS = 100
+MAX_RATE_LIMIT_MAX_CLIENTS = 500_000
+MAX_ALLOWED_CONCURRENT_ANALYSES = 64
 
 _CONTROL_OR_WS_RE = re.compile(r"[\s\x00-\x1f\x7f]")
 _DNS_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
@@ -152,6 +167,67 @@ def _parse_cors_origins(raw: str | None) -> tuple[str, ...]:
     return tuple(origins)
 
 
+def _parse_bounded_int(
+    raw: str | None,
+    *,
+    name: str,
+    default: int,
+    min_value: int,
+    max_value: int,
+) -> int:
+    if raw is None or not raw.strip():
+        return default
+    cleaned = raw.strip()
+    if not _is_ascii_digits(cleaned):
+        raise ValueError(f"{name} must contain ASCII digits only.")
+    value = int(cleaned)
+    if value < min_value or value > max_value:
+        raise ValueError(f"{name} must be between {min_value} and {max_value}.")
+    return value
+
+
+_IPV4_MAPPED_V6_NETWORK = ipaddress.IPv6Network("::ffff:0:0/96")
+
+
+def _validate_cidr(raw_cidr: str) -> str:
+    cleaned = raw_cidr.strip()
+    if not cleaned:
+        raise ValueError("TRUSTED_PROXY_CIDRS entries must not be empty.")
+    if _CONTROL_OR_WS_RE.search(cleaned):
+        raise ValueError("TRUSTED_PROXY_CIDRS entries must not contain whitespace or control chars.")
+    try:
+        network = ipaddress.ip_network(cleaned, strict=False)
+    except ValueError as exc:
+        raise ValueError("TRUSTED_PROXY_CIDRS entries must be valid IPv4 or IPv6 addresses/CIDRs.") from exc
+    if isinstance(network, ipaddress.IPv6Network) and network.subnet_of(_IPV4_MAPPED_V6_NETWORK):
+        mapped_v4 = network.network_address.ipv4_mapped
+        if mapped_v4 is not None:
+            network = ipaddress.IPv4Network((mapped_v4, network.prefixlen - 96), strict=False)
+    if network.prefixlen == 0:
+        raise ValueError("TRUSTED_PROXY_CIDRS must not trust wildcard /0 networks.")
+    return str(network)
+
+
+def _parse_trusted_proxy_cidrs(raw: str | None) -> tuple[str, ...]:
+    if raw is None or not raw.strip():
+        return DEFAULT_TRUSTED_PROXY_CIDRS
+    seen: set[str] = set()
+    cidrs: list[str] = []
+    for item in raw.split(","):
+        if not item.strip():
+            raise ValueError("TRUSTED_PROXY_CIDRS must not contain empty entries.")
+        norm = _validate_cidr(item)
+        if norm not in seen:
+            seen.add(norm)
+            cidrs.append(norm)
+    return tuple(cidrs)
+
+
+def _validate_bounded_int_field(value: object, *, name: str, min_value: int, max_value: int) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or not (min_value <= value <= max_value):
+        raise ValueError(f"{name} must be an integer in [{min_value}, {max_value}].")
+
+
 def _parse_registry_path(raw: str | None) -> Path | None:
     if raw is None or not raw.strip():
         return None
@@ -171,6 +247,15 @@ class APISettings:
     max_request_body_bytes: int = DEFAULT_MAX_REQUEST_BODY_BYTES
     trusted_registry_path: Path | None = None
     api_docs_enabled: bool = DEFAULT_API_DOCS_ENABLED
+    rate_limit_enabled: bool = DEFAULT_RATE_LIMIT_ENABLED
+    analyze_rate_limit_rpm: int = DEFAULT_ANALYZE_RATE_LIMIT_RPM
+    analyze_rate_limit_burst: int = DEFAULT_ANALYZE_RATE_LIMIT_BURST
+    health_rate_limit_rpm: int = DEFAULT_HEALTH_RATE_LIMIT_RPM
+    health_rate_limit_burst: int = DEFAULT_HEALTH_RATE_LIMIT_BURST
+    rate_limit_max_clients: int = DEFAULT_RATE_LIMIT_MAX_CLIENTS
+    max_concurrent_analyses: int = DEFAULT_MAX_CONCURRENT_ANALYSES
+    trusted_proxy_cidrs: tuple[str, ...] = DEFAULT_TRUSTED_PROXY_CIDRS
+    hsts_enabled: bool = DEFAULT_HSTS_ENABLED
     api_version: str = API_VERSION
 
     def __post_init__(self) -> None:
@@ -199,6 +284,53 @@ class APISettings:
             raise ValueError("trusted_registry_path must be a Path or None.")
         if not isinstance(self.api_docs_enabled, bool):
             raise ValueError("api_docs_enabled must be a bool.")
+        if not isinstance(self.rate_limit_enabled, bool):
+            raise ValueError("rate_limit_enabled must be a bool.")
+        if not isinstance(self.hsts_enabled, bool):
+            raise ValueError("hsts_enabled must be a bool.")
+        _validate_bounded_int_field(
+            self.analyze_rate_limit_rpm,
+            name="analyze_rate_limit_rpm",
+            min_value=1,
+            max_value=MAX_ANALYZE_RATE_LIMIT_RPM,
+        )
+        _validate_bounded_int_field(
+            self.analyze_rate_limit_burst,
+            name="analyze_rate_limit_burst",
+            min_value=1,
+            max_value=MAX_RATE_LIMIT_BURST,
+        )
+        _validate_bounded_int_field(
+            self.health_rate_limit_rpm,
+            name="health_rate_limit_rpm",
+            min_value=1,
+            max_value=MAX_HEALTH_RATE_LIMIT_RPM,
+        )
+        _validate_bounded_int_field(
+            self.health_rate_limit_burst,
+            name="health_rate_limit_burst",
+            min_value=1,
+            max_value=MAX_RATE_LIMIT_BURST,
+        )
+        _validate_bounded_int_field(
+            self.rate_limit_max_clients,
+            name="rate_limit_max_clients",
+            min_value=MIN_RATE_LIMIT_MAX_CLIENTS,
+            max_value=MAX_RATE_LIMIT_MAX_CLIENTS,
+        )
+        _validate_bounded_int_field(
+            self.max_concurrent_analyses,
+            name="max_concurrent_analyses",
+            min_value=1,
+            max_value=MAX_ALLOWED_CONCURRENT_ANALYSES,
+        )
+        if not isinstance(self.trusted_proxy_cidrs, tuple):
+            raise ValueError("trusted_proxy_cidrs must be a tuple of CIDR strings.")
+        object.__setattr__(
+            self,
+            "trusted_proxy_cidrs",
+            tuple(_validate_cidr(c) for c in self.trusted_proxy_cidrs),
+        )
         if not isinstance(self.api_version, str) or not self.api_version.strip():
             raise ValueError("api_version must be a non-empty string.")
 
@@ -221,5 +353,58 @@ def load_api_settings(environ: Mapping[str, str] | None = None) -> APISettings:
             env.get("API_DOCS_ENABLED"),
             name="API_DOCS_ENABLED",
             default=DEFAULT_API_DOCS_ENABLED,
+        ),
+        rate_limit_enabled=_parse_bool(
+            env.get("RATE_LIMIT_ENABLED"),
+            name="RATE_LIMIT_ENABLED",
+            default=DEFAULT_RATE_LIMIT_ENABLED,
+        ),
+        analyze_rate_limit_rpm=_parse_bounded_int(
+            env.get("ANALYZE_RATE_LIMIT_RPM"),
+            name="ANALYZE_RATE_LIMIT_RPM",
+            default=DEFAULT_ANALYZE_RATE_LIMIT_RPM,
+            min_value=1,
+            max_value=MAX_ANALYZE_RATE_LIMIT_RPM,
+        ),
+        analyze_rate_limit_burst=_parse_bounded_int(
+            env.get("ANALYZE_RATE_LIMIT_BURST"),
+            name="ANALYZE_RATE_LIMIT_BURST",
+            default=DEFAULT_ANALYZE_RATE_LIMIT_BURST,
+            min_value=1,
+            max_value=MAX_RATE_LIMIT_BURST,
+        ),
+        health_rate_limit_rpm=_parse_bounded_int(
+            env.get("HEALTH_RATE_LIMIT_RPM"),
+            name="HEALTH_RATE_LIMIT_RPM",
+            default=DEFAULT_HEALTH_RATE_LIMIT_RPM,
+            min_value=1,
+            max_value=MAX_HEALTH_RATE_LIMIT_RPM,
+        ),
+        health_rate_limit_burst=_parse_bounded_int(
+            env.get("HEALTH_RATE_LIMIT_BURST"),
+            name="HEALTH_RATE_LIMIT_BURST",
+            default=DEFAULT_HEALTH_RATE_LIMIT_BURST,
+            min_value=1,
+            max_value=MAX_RATE_LIMIT_BURST,
+        ),
+        rate_limit_max_clients=_parse_bounded_int(
+            env.get("RATE_LIMIT_MAX_CLIENTS"),
+            name="RATE_LIMIT_MAX_CLIENTS",
+            default=DEFAULT_RATE_LIMIT_MAX_CLIENTS,
+            min_value=MIN_RATE_LIMIT_MAX_CLIENTS,
+            max_value=MAX_RATE_LIMIT_MAX_CLIENTS,
+        ),
+        max_concurrent_analyses=_parse_bounded_int(
+            env.get("MAX_CONCURRENT_ANALYSES"),
+            name="MAX_CONCURRENT_ANALYSES",
+            default=DEFAULT_MAX_CONCURRENT_ANALYSES,
+            min_value=1,
+            max_value=MAX_ALLOWED_CONCURRENT_ANALYSES,
+        ),
+        trusted_proxy_cidrs=_parse_trusted_proxy_cidrs(env.get("TRUSTED_PROXY_CIDRS")),
+        hsts_enabled=_parse_bool(
+            env.get("HSTS_ENABLED"),
+            name="HSTS_ENABLED",
+            default=DEFAULT_HSTS_ENABLED,
         ),
     )

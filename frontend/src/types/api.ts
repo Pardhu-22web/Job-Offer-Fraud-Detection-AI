@@ -239,6 +239,7 @@ export type APIErrorKind =
   | "payload_too_large"
   | "unsupported_media_type"
   | "validation_error"
+  | "rate_limited"
   | "server_error"
   | "service_unavailable"
   | "network_error"

@@ -153,6 +153,18 @@ describe("checkHealth", () => {
       kind: "http_error",
       status: 502,
     });
+
+    const rateLimited = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "Too many requests." }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": "12" },
+      }),
+    );
+    await expect(checkHealth({ fetchImpl: rateLimited })).rejects.toMatchObject({
+      kind: "rate_limited",
+      status: 429,
+      retryAfterSeconds: 12,
+    });
   });
 
   it("maps network failures and timeouts cleanly", async () => {
@@ -352,6 +364,91 @@ describe("analyzeOffer", () => {
         expect(apiErr.validationDetail?.omitted_count).toBe(10);
       }
     }
+  });
+
+  it("maps HTTP 429 and 503 Retry-After headers safely", async () => {
+    const intHeader = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "Too many requests. Please wait before trying again." }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": "7" },
+      }),
+    );
+    await expect(
+      analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: intHeader }),
+    ).rejects.toMatchObject({
+      kind: "rate_limited",
+      status: 429,
+      retryAfterSeconds: 7,
+    });
+
+    const badHeader = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "Too many requests." }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": "not-a-number" },
+      }),
+    );
+    await expect(
+      analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: badHeader }),
+    ).rejects.toMatchObject({
+      kind: "rate_limited",
+      status: 429,
+      retryAfterSeconds: null,
+    });
+
+    const dateHeaderValue = new Date(Date.now() + 15_000).toUTCString();
+    const dateHeader = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "Too many requests." }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": dateHeaderValue },
+      }),
+    );
+    let dateErr: unknown;
+    try {
+      await analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: dateHeader });
+    } catch (err) {
+      dateErr = err;
+    }
+    expect(dateErr).toBeInstanceOf(ApiClientError);
+    expect((dateErr as ApiClientError).kind).toBe("rate_limited");
+    expect((dateErr as ApiClientError).retryAfterSeconds).toBeGreaterThanOrEqual(1);
+    expect((dateErr as ApiClientError).retryAfterSeconds).toBeLessThanOrEqual(20);
+
+    const busy503 = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "Analysis service is temporarily busy." }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", "Retry-After": "1" },
+      }),
+    );
+    await expect(
+      analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: busy503 }),
+    ).rejects.toMatchObject({
+      kind: "service_unavailable",
+      status: 503,
+      retryAfterSeconds: 1,
+    });
+
+    // Edge cases: 0, negative, float, past date, missing header -> null; huge int -> capped 3600
+    for (const invalidVal of ["0", "-5", "1.5", "2099-01-01", new Date(Date.now() - 5_000).toUTCString()]) {
+      const f = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(JSON.stringify({ detail: "Too many requests." }), {
+          status: 429,
+          headers: { "Content-Type": "application/json", "Retry-After": invalidVal },
+        }),
+      );
+      await expect(
+        analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: f }),
+      ).rejects.toMatchObject({ kind: "rate_limited", retryAfterSeconds: null });
+    }
+
+    const huge = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "Too many requests." }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": "999999" },
+      }),
+    );
+    await expect(
+      analyzeOffer({ raw_message: "Valid offer." }, { fetchImpl: huge }),
+    ).rejects.toMatchObject({ kind: "rate_limited", retryAfterSeconds: 3600 });
   });
 
   it("handles client validation failure, network failure, and timeout safely", async () => {

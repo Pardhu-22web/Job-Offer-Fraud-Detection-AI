@@ -67,6 +67,7 @@ export class ApiClientError extends Error {
   readonly kind: APIErrorKind;
   readonly status: number | null;
   readonly validationDetail?: ValidationErrorDetail;
+  readonly retryAfterSeconds: number | null;
 
   constructor(
     kind: APIErrorKind,
@@ -74,6 +75,7 @@ export class ApiClientError extends Error {
     options?: {
       status?: number | null;
       validationDetail?: ValidationErrorDetail;
+      retryAfterSeconds?: number | null;
     },
   ) {
     super(message);
@@ -81,6 +83,7 @@ export class ApiClientError extends Error {
     this.kind = kind;
     this.status = options?.status ?? null;
     this.validationDetail = options?.validationDetail;
+    this.retryAfterSeconds = options?.retryAfterSeconds ?? null;
   }
 }
 
@@ -509,6 +512,38 @@ function extractDetailString(body: unknown, fallback: string): string {
   return fallback;
 }
 
+const HTTP_IMF_FIXDATE_RE =
+  /^[A-Za-z]{3},\s+\d{2}\s+[A-Za-z]{3}\s+\d{4}\s+\d{2}:\d{2}:\d{2}\s+GMT$/;
+
+function parseRetryAfterSeconds(headerValue: string | null): number | null {
+  if (!headerValue) {
+    return null;
+  }
+  const trimmed = headerValue.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const parsed = Number.parseInt(trimmed, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      return null;
+    }
+    return Math.min(parsed, 3600);
+  }
+  if (!HTTP_IMF_FIXDATE_RE.test(trimmed)) {
+    return null;
+  }
+  const targetMs = Date.parse(trimmed);
+  if (!Number.isFinite(targetMs)) {
+    return null;
+  }
+  const deltaSeconds = Math.ceil((targetMs - Date.now()) / 1000);
+  if (deltaSeconds < 1) {
+    return null;
+  }
+  return Math.min(deltaSeconds, 3600);
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
@@ -592,6 +627,17 @@ export async function checkHealth(options?: RequestOptions): Promise<HealthCheck
       httpStatus: response.status,
       health: parsed.data,
     };
+  }
+
+  if (response.status === 429) {
+    const retryAfterSeconds = parseRetryAfterSeconds(response.headers.get("Retry-After"));
+    const message = retryAfterSeconds
+      ? `Too many requests. Please wait ${retryAfterSeconds} second${retryAfterSeconds === 1 ? "" : "s"} before trying again.`
+      : "Too many requests. Please wait before trying again.";
+    throw new ApiClientError("rate_limited", message, {
+      status: 429,
+      retryAfterSeconds,
+    });
   }
 
   throw new ApiClientError("http_error", `Unexpected health check status (${response.status}).`, {
@@ -678,18 +724,31 @@ export async function analyzeOffer(
         { status: 422, validationDetail },
       );
     }
+    case 429: {
+      const retryAfterSeconds = parseRetryAfterSeconds(response.headers.get("Retry-After"));
+      const fallback = retryAfterSeconds
+        ? `Too many requests. Please wait ${retryAfterSeconds} second${retryAfterSeconds === 1 ? "" : "s"} before trying again.`
+        : "Too many requests. Please wait before trying again.";
+      throw new ApiClientError(
+        "rate_limited",
+        extractDetailString(errorBody, fallback),
+        { status: 429, retryAfterSeconds },
+      );
+    }
     case 500:
       throw new ApiClientError(
         "server_error",
         "An internal analysis error occurred. Please try again later.",
         { status: 500 },
       );
-    case 503:
+    case 503: {
+      const retryAfterSeconds = parseRetryAfterSeconds(response.headers.get("Retry-After"));
       throw new ApiClientError(
         "service_unavailable",
         "Detection pipeline is currently unavailable.",
-        { status: 503 },
+        { status: 503, retryAfterSeconds },
       );
+    }
     default:
       throw new ApiClientError("http_error", `Unexpected API response status (${response.status}).`, {
         status: response.status,

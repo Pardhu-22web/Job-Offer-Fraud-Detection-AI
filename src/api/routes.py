@@ -367,8 +367,9 @@ def health_check(request: Request) -> Any:
         413: {"description": "Request body exceeds configured byte limit."},
         415: {"description": "Unsupported content type."},
         422: {"description": "Invalid JSON or request schema (input values omitted)."},
+        429: {"description": "Rate limit exceeded (check Retry-After header)."},
         500: {"description": "Unexpected internal analysis error."},
-        503: {"description": "Detection pipeline is unavailable."},
+        503: {"description": "Detection pipeline is unavailable or temporarily busy."},
     },
 )
 def analyze_offer(
@@ -388,8 +389,19 @@ def analyze_offer(
             detail="Detection pipeline is unavailable.",
         )
 
-    prediction_request = payload.to_prediction_request()
+    semaphore = getattr(request.app.state, "analysis_semaphore", None)
+    acquired = False
+    if semaphore is not None:
+        acquired = semaphore.acquire(blocking=False)
+        if not acquired:
+            raise HTTPException(
+                status_code=503,
+                detail="Analysis service is temporarily busy. Please retry shortly.",
+                headers={"Retry-After": "1"},
+            )
+
     try:
+        prediction_request = payload.to_prediction_request()
         result = pipeline.analyze(prediction_request)
         result_dict = result.to_dict()
         return AnalyzeResponse.model_validate(result_dict)
@@ -399,3 +411,6 @@ def analyze_offer(
             status_code=500,
             detail="Internal analysis error.",
         )
+    finally:
+        if acquired and semaphore is not None:
+            semaphore.release()

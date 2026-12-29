@@ -46,6 +46,7 @@ class TestAPIRuntimeLauncher(unittest.TestCase):
             factory=True,
             host="127.0.0.1",
             port=8000,
+            proxy_headers=False,
         )
 
     def test_main_respects_custom_host_and_port_env_vars(self) -> None:
@@ -61,6 +62,7 @@ class TestAPIRuntimeLauncher(unittest.TestCase):
             factory=True,
             host="0.0.0.0",
             port=9090,
+            proxy_headers=False,
         )
 
     def test_main_propagates_config_validation_errors(self) -> None:

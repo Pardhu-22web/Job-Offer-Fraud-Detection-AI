@@ -27,6 +27,7 @@ def main() -> None:
         factory=True,
         host=settings.api_host,
         port=settings.api_port,
+        proxy_headers=False,
     )
 
 

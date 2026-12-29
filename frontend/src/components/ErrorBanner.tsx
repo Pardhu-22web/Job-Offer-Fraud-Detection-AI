@@ -9,6 +9,7 @@ const ERROR_TITLES: Record<ApiClientError["kind"], string> = {
   payload_too_large: "Message too large (HTTP 413)",
   unsupported_media_type: "Unsupported request format (HTTP 415)",
   validation_error: "Please check your input",
+  rate_limited: "Too many requests (HTTP 429)",
   server_error: "Backend analysis error (HTTP 500)",
   service_unavailable: "Detection service unavailable (HTTP 503)",
   network_error: "Connection error",
@@ -25,10 +26,22 @@ function getFriendlyBody(error: ApiClientError): string {
       return "The backend expects UTF-8 JSON content. Please try submitting again.";
     case "validation_error":
       return error.validationDetail?.message ?? "Some fields did not pass validation.";
+    case "rate_limited": {
+      const wait = error.retryAfterSeconds;
+      if (wait !== null && wait >= 1) {
+        return `You have reached the request limit. Please wait ${wait} second${wait === 1 ? "" : "s"} before trying again.`;
+      }
+      return "You have reached the request limit. Please wait a moment before trying again.";
+    }
     case "server_error":
       return "The backend encountered an internal error while analyzing this message. No sensitive details were exposed. Please try again later.";
-    case "service_unavailable":
+    case "service_unavailable": {
+      const wait = error.retryAfterSeconds;
+      if (wait !== null && wait >= 1) {
+        return `The detection service is temporarily busy or unavailable. Please retry in about ${wait} second${wait === 1 ? "" : "s"}.`;
+      }
       return "The detection pipeline is currently unavailable. Retry the health check once the backend is ready.";
+    }
     case "timeout":
       return "Analysis took too long to respond. Verify the backend is running smoothly and try again.";
     case "network_error":

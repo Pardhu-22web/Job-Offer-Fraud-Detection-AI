@@ -328,7 +328,31 @@ describe("Phase 9.3 UI & hooks", () => {
           422,
         ),
       )
-      .mockResolvedValueOnce(jsonResponse({ detail: "INTERNAL_SECRET_TRACE" }, 500));
+      .mockResolvedValueOnce(jsonResponse({ detail: "INTERNAL_SECRET_TRACE" }, 500))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Too many requests." }), {
+          status: 429,
+          headers: { "Content-Type": "application/json", "Retry-After": "5" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Too many requests." }), {
+          status: 429,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Too many requests." }), {
+          status: 429,
+          headers: { "Content-Type": "application/json", "Retry-After": "1" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Analysis service is temporarily busy." }), {
+          status: 503,
+          headers: { "Content-Type": "application/json", "Retry-After": "2" },
+        }),
+      );
 
     render(<App fetchImpl={fetchMock} />);
     await waitFor(() => expect(screen.getByText(/service operational/i)).toBeInTheDocument());
@@ -352,6 +376,23 @@ describe("Phase 9.3 UI & hooks", () => {
     fireEvent.click(screen.getByRole("button", { name: /analyze offer/i }));
     expect(await screen.findByText(/backend analysis error \(http 500\)/i)).toBeInTheDocument();
     expect(screen.queryByText(/INTERNAL_SECRET_TRACE/)).not.toBeInTheDocument();
+
+    // 429 with Retry-After seconds
+    fireEvent.click(screen.getByRole("button", { name: /analyze offer/i }));
+    expect(await screen.findByText(/too many requests \(http 429\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/wait 5 seconds before trying again/i)).toBeInTheDocument();
+
+    // 429 without Retry-After header
+    fireEvent.click(screen.getByRole("button", { name: /analyze offer/i }));
+    expect(await screen.findByText(/wait a moment before trying again/i)).toBeInTheDocument();
+
+    // 429 singular grammar (1 second)
+    fireEvent.click(screen.getByRole("button", { name: /analyze offer/i }));
+    expect(await screen.findByText(/wait 1 second before trying again/i)).toBeInTheDocument();
+
+    // 503 with Retry-After hint
+    fireEvent.click(screen.getByRole("button", { name: /analyze offer/i }));
+    expect(await screen.findByText(/retry in about 2 seconds/i)).toBeInTheDocument();
   });
 
   it("aborts active request on clear, applyPreset, and unmount without showing errors", async () => {
