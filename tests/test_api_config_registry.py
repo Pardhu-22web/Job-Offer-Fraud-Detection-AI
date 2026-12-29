@@ -15,6 +15,7 @@ from src.api.config import (
     DEFAULT_API_HOST,
     DEFAULT_API_PORT,
     DEFAULT_CORS_ALLOWED_ORIGINS,
+    DEFAULT_FAIL_ON_DEGRADED_STARTUP,
     DEFAULT_HEALTH_RATE_LIMIT_BURST,
     DEFAULT_HEALTH_RATE_LIMIT_RPM,
     DEFAULT_HSTS_ENABLED,
@@ -41,6 +42,8 @@ class TestAPIConfig(unittest.TestCase):
         self.assertEqual(settings.max_request_body_bytes, 262_144)
         self.assertIsNone(settings.trusted_registry_path)
         self.assertEqual(settings.api_docs_enabled, DEFAULT_API_DOCS_ENABLED)
+        self.assertEqual(settings.fail_on_degraded_startup, DEFAULT_FAIL_ON_DEGRADED_STARTUP)
+        self.assertFalse(settings.fail_on_degraded_startup)
         self.assertEqual(settings.rate_limit_enabled, DEFAULT_RATE_LIMIT_ENABLED)
         self.assertEqual(settings.analyze_rate_limit_rpm, DEFAULT_ANALYZE_RATE_LIMIT_RPM)
         self.assertEqual(settings.analyze_rate_limit_burst, DEFAULT_ANALYZE_RATE_LIMIT_BURST)
@@ -64,6 +67,7 @@ class TestAPIConfig(unittest.TestCase):
                 "MAX_REQUEST_BODY_BYTES": "131072",
                 "TRUSTED_REGISTRY_PATH": "trusted.json",
                 "API_DOCS_ENABLED": "false",
+                "FAIL_ON_DEGRADED_STARTUP": "true",
                 "RATE_LIMIT_ENABLED": "false",
                 "ANALYZE_RATE_LIMIT_RPM": "60",
                 "ANALYZE_RATE_LIMIT_BURST": "15",
@@ -85,6 +89,7 @@ class TestAPIConfig(unittest.TestCase):
         self.assertEqual(settings.max_request_body_bytes, 131_072)
         self.assertIsInstance(settings.trusted_registry_path, Path)
         self.assertFalse(settings.api_docs_enabled)
+        self.assertTrue(settings.fail_on_degraded_startup)
         self.assertFalse(settings.rate_limit_enabled)
         self.assertEqual(settings.analyze_rate_limit_rpm, 60)
         self.assertEqual(settings.analyze_rate_limit_burst, 15)
@@ -127,6 +132,7 @@ class TestAPIConfig(unittest.TestCase):
             {"CORS_ALLOWED_ORIGINS": "https://user:pass@example.com"},
             {"CORS_ALLOWED_ORIGINS": "http://localhost:5173,"},
             {"API_DOCS_ENABLED": "maybe"},
+            {"FAIL_ON_DEGRADED_STARTUP": "maybe"},
             {"RATE_LIMIT_ENABLED": "maybe"},
             {"HSTS_ENABLED": "maybe"},
             {"ANALYZE_RATE_LIMIT_RPM": "0"},

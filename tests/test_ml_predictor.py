@@ -2,6 +2,7 @@
 Unit and integration tests for Phase 7.2 safe ML Predictor.
 """
 
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -57,6 +58,49 @@ def _fit_synthetic_pair() -> tuple[Pipeline, Pipeline, int]:
     return lr_pipe, svc_pipe, vocab_size
 
 
+def _write_test_manifest(tmp_dir: Path, lr_path: Path, svc_path: Path, *, vocab_size: int = 50_000) -> Path:
+    def _entry(p: Path, default_name: str) -> dict:
+        if p.is_file():
+            raw = p.read_bytes()
+            return {
+                "filename": default_name,
+                "size_bytes": len(raw),
+                "sha256": hashlib.sha256(raw).hexdigest(),
+            }
+        return {
+            "filename": default_name,
+            "size_bytes": 1,
+            "sha256": "0" * 64,
+        }
+
+    manifest_path = tmp_dir / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "baseline_phase": "5.2",
+                "provenance": {
+                    "metrics_report": "reports/phase5_2_baseline_metrics.json",
+                    "split_summary_input_sha256": "219efaca4cfdf16bd02a1044fa5eedfd783810b092a818cd496606def0cdcae7",
+                    "expected_vocab_size": vocab_size,
+                },
+                "verified_runtime_versions": {
+                    "python": "3.14.2",
+                    "scikit-learn": "1.10.0",
+                    "joblib": "1.6.0",
+                    "numpy": "2.5.5",
+                },
+                "artifacts": {
+                    "logreg_balanced": _entry(lr_path, "logreg_balanced.joblib"),
+                    "linear_svc_balanced": _entry(svc_path, "linear_svc_balanced.joblib"),
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    return manifest_path
+
+
 class TestAllowlistAndValidation(unittest.TestCase):
     def test_rejects_user_supplied_and_non_allowlisted_paths(self) -> None:
         for bad_name in (
@@ -83,6 +127,7 @@ class TestAllowlistAndValidation(unittest.TestCase):
             tmp_dir = Path(tmp)
             missing_lr = tmp_dir / "logreg_balanced.joblib"
             missing_svc = tmp_dir / "linear_svc_balanced.joblib"
+            _write_test_manifest(tmp_dir, missing_lr, missing_svc)
             with (
                 patch.object(ml_predictor, "BASELINES_DIR", tmp_dir),
                 patch.dict(
@@ -167,6 +212,7 @@ class TestPredictorExecutionAndSafety(unittest.TestCase):
             svc_path = tmp_dir / "linear_svc_balanced.joblib"
             joblib.dump(lr_pipe, lr_path)
             joblib.dump(svc_pipe, svc_path)
+            _write_test_manifest(tmp_dir, lr_path, svc_path, vocab_size=vocab_size)
 
             with (
                 patch.object(ml_predictor, "BASELINES_DIR", tmp_dir),
@@ -278,6 +324,7 @@ class TestPredictorExecutionAndSafety(unittest.TestCase):
             lr_path = tmp_dir / "logreg_balanced.joblib"
             svc_missing = tmp_dir / "linear_svc_balanced.joblib"
             joblib.dump(lr_pipe, lr_path)
+            _write_test_manifest(tmp_dir, lr_path, svc_missing, vocab_size=vocab_size)
 
             with (
                 patch.object(ml_predictor, "BASELINES_DIR", tmp_dir),

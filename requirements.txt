@@ -1,16 +1,10 @@
-# Approved technology stack (pinned to installed versions in .venv)
+# Full developer, research, and test dependencies (Python 3.14.2 verified pins).
+-r requirements-runtime.txt
+
+# Research / data / evaluation / visualization packages
 pandas==3.1.2
-numpy==2.5.5
-scikit-learn==1.10.0
 matplotlib==3.11.2
 seaborn==0.13.2
-# Installed automatically as a dependency of scikit-learn:
-joblib==1.6.0
 
-# Backend API stack (Phase 8.2, pinned to Python 3.14.2 verified versions in .venv)
-fastapi==0.168.4
-uvicorn==0.58.0
+# Test client dependency (used by fastapi.testclient.TestClient)
 httpx==0.29.0
-# Installed automatically as dependencies of fastapi (pinned for reproducibility):
-pydantic==2.14.4
-starlette==1.11.2

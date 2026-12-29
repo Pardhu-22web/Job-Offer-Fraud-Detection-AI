@@ -28,6 +28,7 @@ DEFAULT_API_PORT = 8000
 DEFAULT_CORS_ALLOWED_ORIGINS: tuple[str, ...] = ("http://localhost:5173",)
 DEFAULT_MAX_REQUEST_BODY_BYTES = 262_144  # 256 KiB
 DEFAULT_API_DOCS_ENABLED = True
+DEFAULT_FAIL_ON_DEGRADED_STARTUP = False
 DEFAULT_RATE_LIMIT_ENABLED = True
 DEFAULT_ANALYZE_RATE_LIMIT_RPM = 30
 DEFAULT_ANALYZE_RATE_LIMIT_BURST = 10
@@ -247,6 +248,7 @@ class APISettings:
     max_request_body_bytes: int = DEFAULT_MAX_REQUEST_BODY_BYTES
     trusted_registry_path: Path | None = None
     api_docs_enabled: bool = DEFAULT_API_DOCS_ENABLED
+    fail_on_degraded_startup: bool = DEFAULT_FAIL_ON_DEGRADED_STARTUP
     rate_limit_enabled: bool = DEFAULT_RATE_LIMIT_ENABLED
     analyze_rate_limit_rpm: int = DEFAULT_ANALYZE_RATE_LIMIT_RPM
     analyze_rate_limit_burst: int = DEFAULT_ANALYZE_RATE_LIMIT_BURST
@@ -284,6 +286,8 @@ class APISettings:
             raise ValueError("trusted_registry_path must be a Path or None.")
         if not isinstance(self.api_docs_enabled, bool):
             raise ValueError("api_docs_enabled must be a bool.")
+        if not isinstance(self.fail_on_degraded_startup, bool):
+            raise ValueError("fail_on_degraded_startup must be a bool.")
         if not isinstance(self.rate_limit_enabled, bool):
             raise ValueError("rate_limit_enabled must be a bool.")
         if not isinstance(self.hsts_enabled, bool):
@@ -353,6 +357,11 @@ def load_api_settings(environ: Mapping[str, str] | None = None) -> APISettings:
             env.get("API_DOCS_ENABLED"),
             name="API_DOCS_ENABLED",
             default=DEFAULT_API_DOCS_ENABLED,
+        ),
+        fail_on_degraded_startup=_parse_bool(
+            env.get("FAIL_ON_DEGRADED_STARTUP"),
+            name="FAIL_ON_DEGRADED_STARTUP",
+            default=DEFAULT_FAIL_ON_DEGRADED_STARTUP,
         ),
         rate_limit_enabled=_parse_bool(
             env.get("RATE_LIMIT_ENABLED"),

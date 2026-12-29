@@ -10,9 +10,20 @@ word-only TF-IDF baseline pipelines and returns results using the Phase 7.1
 
 Guarantees:
 - Never accepts arbitrary user-supplied file paths.
-- Verifies artifact confinement, fitted state, word-only `TfidfVectorizer`
-  pipeline structure, expected vocabulary size (`50,000`), and classifier
-  feature-dimension compatibility.
+- Treats committed `models/baselines/manifest.json` as the integrity trust
+  anchor (hash verification does NOT defend against an attacker able to modify
+  both the manifest and model artifacts; deployment must supply both via a
+  trusted, access-controlled process).
+- Rejects symlinks, enforces directory confinement and regular-file checks on
+  both the manifest and model artifacts, strictly validates manifest schema,
+  and verifies exact byte size and SHA-256 digest on a single read buffer
+  BEFORE calling `joblib.load(io.BytesIO(...))` (zero TOCTOU / pre-check
+  pickle deserialization).
+- Treats `verified_runtime_versions` in the manifest as informational runtime
+  observations only (not training-time claims or version-equality gates).
+- Verifies fitted state, word-only `TfidfVectorizer` pipeline structure,
+  expected vocabulary size (`50,000`), and classifier feature-dimension
+  compatibility after loading.
 - Reuses Phase 4 `normalize_text(..., mode="balanced")` unchanged.
 - Never logs or includes raw message contents, credentials, or sensitive
   tokens in errors or returned `MLResult` notes.
@@ -22,8 +33,16 @@ Guarantees:
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+import hashlib
+import hmac
+import io
+import json
+import os
 from pathlib import Path
-from typing import Literal
+import re
+import stat
+from typing import Any, Literal
 
 import joblib
 import numpy as np
@@ -56,6 +75,215 @@ ALLOWED_MODEL_PATHS: dict[str, Path] = {
 EXPECTED_VOCAB_SIZE = 50_000
 LOGREG_DEFAULT_THRESHOLD = 0.5
 LINEAR_SVC_DEFAULT_THRESHOLD = 0.0
+
+MANIFEST_FILENAME = "manifest.json"
+MANIFEST_SCHEMA_VERSION = 1
+MAX_MANIFEST_BYTES = 65_536  # 64 KiB
+_SHA256_LOWER_HEX_RE = re.compile(r"^[0-9a-f]{64}\Z")
+_SHA256_ANY_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}\Z")
+_MANIFEST_TOP_LEVEL_KEYS: frozenset[str] = frozenset(
+    {
+        "schema_version",
+        "baseline_phase",
+        "provenance",
+        "verified_runtime_versions",
+        "artifacts",
+    }
+)
+_MANIFEST_PROVENANCE_KEYS: frozenset[str] = frozenset(
+    {"metrics_report", "split_summary_input_sha256", "expected_vocab_size"}
+)
+_MANIFEST_RUNTIME_VERSION_KEYS: frozenset[str] = frozenset(
+    {"python", "scikit-learn", "joblib", "numpy"}
+)
+_MANIFEST_ARTIFACT_KEYS: frozenset[str] = frozenset({"filename", "size_bytes", "sha256"})
+
+
+@dataclass(frozen=True)
+class ArtifactIntegritySpec:
+    """Strict manifest expectation for one allowlisted runtime model artifact."""
+
+    filename: str
+    size_bytes: int
+    sha256: str
+
+
+def _is_positive_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("Model manifest contains duplicate JSON keys.")
+        obj[key] = value
+    return obj
+
+
+def _reject_non_standard_json_constant(_token: str) -> None:
+    raise ValueError("Model manifest contains non-standard JSON constants.")
+
+
+def _check_confined_non_symlink(raw_path: Path, allowed_dir: Path, *, label: str) -> Path:
+    """
+    Reject symlinks before resolving and enforce direct confinement inside
+    `allowed_dir`. Returns the resolved path without exposing absolute paths
+    in error messages.
+    """
+    if raw_path.is_symlink():
+        raise ValueError(f"{label} must not be a symbolic link.")
+    try:
+        lstat_mode = os.lstat(raw_path).st_mode
+    except FileNotFoundError:
+        raise FileNotFoundError(f"{label} is missing.") from None
+    except OSError:
+        raise ValueError(f"{label} could not be inspected safely.") from None
+    if stat.S_ISLNK(lstat_mode):
+        raise ValueError(f"{label} must not be a symbolic link.")
+    if not stat.S_ISREG(lstat_mode):
+        raise ValueError(f"{label} must be a regular file.")
+
+    resolved = raw_path.resolve()
+    if resolved.parent != allowed_dir or not resolved.is_relative_to(allowed_dir):
+        raise ValueError(f"{label} is outside the allowlisted directory.")
+    return resolved
+
+
+def _read_regular_file_bounded(path: Path, max_bytes: int, *, label: str) -> bytes:
+    """
+    Open `path` once with `O_NOFOLLOW` when supported, verify via `os.fstat`
+    that the open handle refers to a regular file (closing the TOCTOU window),
+    and read at most `max_bytes` without leaking filesystem paths on error.
+    """
+    if path.is_symlink():
+        raise ValueError(f"{label} must not be a symbolic link.")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    try:
+        fd = os.open(path, flags)
+    except FileNotFoundError:
+        raise FileNotFoundError(f"{label} is missing.") from None
+    except OSError as exc:
+        if getattr(exc, "errno", None) == getattr(os, "ELOOP", None):
+            raise ValueError(f"{label} must not be a symbolic link.") from None
+        raise ValueError(f"{label} could not be read safely.") from None
+
+    try:
+        fh = os.fdopen(fd, "rb")
+    except Exception:
+        os.close(fd)
+        raise ValueError(f"{label} could not be read safely.") from None
+
+    try:
+        with fh:
+            fstat_mode = os.fstat(fh.fileno()).st_mode
+            if not stat.S_ISREG(fstat_mode):
+                raise ValueError(f"{label} must be a regular file.")
+            return fh.read(max_bytes)
+    except ValueError:
+        raise
+    except OSError:
+        raise ValueError(f"{label} could not be read safely.") from None
+
+
+def load_model_manifest(
+    baselines_dir: Path | None = None,
+) -> dict[str, ArtifactIntegritySpec]:
+    """
+    Load and strictly validate `models/baselines/manifest.json`.
+
+    Enforces exact top-level, provenance, informational runtime-version, and
+    artifact schemas; rejects duplicate JSON keys, symlinks, unknown model
+    entries, unexpected fields, and unexpected filenames.
+    """
+    target_dir = BASELINES_DIR if baselines_dir is None else baselines_dir
+    allowed_dir = target_dir.resolve()
+    manifest_raw = target_dir / MANIFEST_FILENAME
+    manifest_path = _check_confined_non_symlink(
+        manifest_raw,
+        allowed_dir,
+        label="Model manifest",
+    )
+    raw_bytes = _read_regular_file_bounded(
+        manifest_path,
+        MAX_MANIFEST_BYTES + 1,
+        label="Model manifest",
+    )
+    if len(raw_bytes) > MAX_MANIFEST_BYTES:
+        raise ValueError("Model manifest exceeds maximum allowed size.")
+
+    try:
+        data = json.loads(
+            raw_bytes.decode("utf-8"),
+            object_pairs_hook=_reject_duplicate_json_keys,
+            parse_constant=_reject_non_standard_json_constant,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Model manifest is not valid UTF-8 JSON ({type(exc).__name__}).") from None
+
+    if not isinstance(data, dict) or set(data.keys()) != _MANIFEST_TOP_LEVEL_KEYS:
+        raise ValueError("Model manifest top-level schema is invalid.")
+
+    schema_version = data["schema_version"]
+    if (
+        isinstance(schema_version, bool)
+        or not isinstance(schema_version, int)
+        or schema_version != MANIFEST_SCHEMA_VERSION
+    ):
+        raise ValueError("Unsupported model manifest schema_version.")
+
+    baseline_phase = data["baseline_phase"]
+    if not isinstance(baseline_phase, str) or not baseline_phase.strip():
+        raise ValueError("Model manifest baseline_phase must be a non-empty string.")
+
+    provenance = data["provenance"]
+    if not isinstance(provenance, dict) or set(provenance.keys()) != _MANIFEST_PROVENANCE_KEYS:
+        raise ValueError("Model manifest provenance schema is invalid.")
+    if not isinstance(provenance["metrics_report"], str) or not provenance["metrics_report"].strip():
+        raise ValueError("Model manifest metrics_report must be a non-empty string.")
+    if (
+        not isinstance(provenance["split_summary_input_sha256"], str)
+        or not _SHA256_ANY_HEX_RE.fullmatch(provenance["split_summary_input_sha256"])
+    ):
+        raise ValueError("Model manifest split_summary_input_sha256 must be a valid SHA-256 digest.")
+    if not _is_positive_int(provenance["expected_vocab_size"]):
+        raise ValueError("Model manifest expected_vocab_size must be a positive integer.")
+
+    # Informational runtime observations only (not enforced for version equality).
+    runtime_versions = data["verified_runtime_versions"]
+    if (
+        not isinstance(runtime_versions, dict)
+        or set(runtime_versions.keys()) != _MANIFEST_RUNTIME_VERSION_KEYS
+        or any(not isinstance(v, str) or not v.strip() for v in runtime_versions.values())
+    ):
+        raise ValueError("Model manifest verified_runtime_versions schema is invalid.")
+
+    artifacts = data["artifacts"]
+    expected_models = set(ALLOWED_MODEL_PATHS.keys())
+    if not isinstance(artifacts, dict) or set(artifacts.keys()) != expected_models:
+        raise ValueError("Model manifest artifacts must contain exactly the approved baseline models.")
+
+    specs: dict[str, ArtifactIntegritySpec] = {}
+    for model_name, entry in artifacts.items():
+        if not isinstance(entry, dict) or set(entry.keys()) != _MANIFEST_ARTIFACT_KEYS:
+            raise ValueError(f"Model manifest entry for {model_name!r} has an invalid schema.")
+        expected_filename = ALLOWED_MODEL_PATHS[model_name].name
+        filename = entry["filename"]
+        if not isinstance(filename, str) or filename != expected_filename:
+            raise ValueError(f"Model manifest filename for {model_name!r} is not approved.")
+        size_bytes = entry["size_bytes"]
+        if not _is_positive_int(size_bytes):
+            raise ValueError(f"Model manifest size_bytes for {model_name!r} must be a positive integer.")
+        sha256 = entry["sha256"]
+        if not isinstance(sha256, str) or not _SHA256_LOWER_HEX_RE.fullmatch(sha256):
+            raise ValueError(f"Model manifest sha256 for {model_name!r} must be 64 lowercase hex chars.")
+        specs[model_name] = ArtifactIntegritySpec(
+            filename=filename,
+            size_bytes=size_bytes,
+            sha256=sha256,
+        )
+
+    return specs
 
 
 def _logreg_prob_to_heuristic_contribution(prob: float) -> float:
@@ -171,11 +399,42 @@ def load_approved_pipeline(
     model_name: str,
     expected_vocab_size: int = EXPECTED_VOCAB_SIZE,
 ) -> tuple[Pipeline, int]:
-    """Safely load and validate one allowlisted Phase 5.2 baseline pipeline."""
+    """
+    Safely verify and load one allowlisted Phase 5.2 baseline pipeline.
+
+    Enforces allowlist confinement, rejects symlinks and non-regular files,
+    validates `manifest.json` strictly, verifies exact byte size and SHA-256
+    digest from a single bounded read buffer BEFORE `joblib.load()`, and then
+    runs post-load structural validation.
+    """
     artifact_path = _resolve_allowlisted_path(model_name)
-    if not artifact_path.is_file():
-        raise FileNotFoundError(f"Approved model artifact missing for {model_name!r}.")
-    pipe = joblib.load(artifact_path)
+    allowed_dir = BASELINES_DIR.resolve()
+    manifest_specs = load_model_manifest(BASELINES_DIR)
+    spec = manifest_specs.get(model_name)
+    if spec is None or artifact_path.name != spec.filename:
+        raise ValueError(f"Model artifact {model_name!r} does not match approved manifest entry.")
+
+    verified_path = _check_confined_non_symlink(
+        ALLOWED_MODEL_PATHS[model_name],
+        allowed_dir,
+        label=f"Approved model artifact for {model_name!r}",
+    )
+    raw_bytes = _read_regular_file_bounded(
+        verified_path,
+        spec.size_bytes + 1,
+        label=f"Approved model artifact for {model_name!r}",
+    )
+    if len(raw_bytes) != spec.size_bytes:
+        raise ValueError(
+            f"Model artifact integrity check failed for {model_name!r} (size mismatch)."
+        )
+    actual_sha256 = hashlib.sha256(raw_bytes).hexdigest()
+    if not hmac.compare_digest(actual_sha256, spec.sha256):
+        raise ValueError(
+            f"Model artifact integrity check failed for {model_name!r} (digest mismatch)."
+        )
+
+    pipe = joblib.load(io.BytesIO(raw_bytes))
     return validate_loaded_pipeline(
         pipe,
         model_name=model_name,

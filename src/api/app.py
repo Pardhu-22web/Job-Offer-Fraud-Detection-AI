@@ -8,9 +8,9 @@ without loading models at module import time and mounts the versioned
 Lifecycle guarantees:
 - Loads the operator-controlled trusted domain registry strictly from
   `src/api/registry.py` during FastAPI `lifespan` startup.
-- Calls `HybridDetectionPipeline.from_approved_baselines(strict=False,
-  trusted_reference_domains=...)` exactly once at startup and stores the
-  reused instance on `app.state.pipeline`.
+- Calls `HybridDetectionPipeline.from_approved_baselines(
+  strict=settings.fail_on_degraded_startup, trusted_reference_domains=...)`
+  exactly once at startup and stores the reused instance on `app.state.pipeline`.
 - Handles startup failures safely by recording only a generic non-sensitive
   status string on `app.state.startup_error` (never filesystem paths, model
   paths, raw messages, or tracebacks).
@@ -34,7 +34,11 @@ from fastapi.responses import JSONResponse
 
 from src.api.config import APISettings, load_api_settings
 from src.api.registry import load_trusted_reference_registry
-from src.api.routes import build_validation_error_detail, router as api_v1_router
+from src.api.routes import (
+    _inspect_pipeline_readiness,
+    build_validation_error_detail,
+    router as api_v1_router,
+)
 from src.api.security import (
     RateLimitMiddleware,
     RateLimitRule,
@@ -87,6 +91,13 @@ def create_app(
         app.state.registry_entry_count = 0
 
         if pipeline is not None:
+            if resolved_settings.fail_on_degraded_startup:
+                is_degraded, _ml_ready = _inspect_pipeline_readiness(pipeline)
+                if is_degraded:
+                    logger.error("API startup aborted because injected pipeline is degraded.")
+                    raise RuntimeError(
+                        "Startup aborted: required detection components are degraded or unavailable."
+                    )
             app.state.pipeline = pipeline
             yield
             return
@@ -99,19 +110,39 @@ def create_app(
             # Never store or log filesystem paths, raw file contents, or tracebacks.
             app.state.startup_error = f"registry_load_failed:{type(exc).__name__}"
             logger.error("API startup failed while loading trusted registry (%s).", type(exc).__name__)
+            if resolved_settings.fail_on_degraded_startup:
+                raise RuntimeError(
+                    "Startup aborted: trusted registry failed to load."
+                ) from None
             yield
             return
 
         # 2. Initialize HybridDetectionPipeline once and reuse across all requests.
         try:
             initialized_pipeline = factory(
-                strict=False,
+                strict=resolved_settings.fail_on_degraded_startup,
                 trusted_reference_domains=trusted_registry,
             )
-            app.state.pipeline = initialized_pipeline
         except Exception as exc:
             app.state.startup_error = f"pipeline_init_failed:{type(exc).__name__}"
             logger.error("API startup failed while initializing pipeline (%s).", type(exc).__name__)
+            if resolved_settings.fail_on_degraded_startup:
+                raise RuntimeError(
+                    "Startup aborted: detection pipeline failed to initialize."
+                ) from None
+            yield
+            return
+
+        if resolved_settings.fail_on_degraded_startup:
+            is_degraded, _ml_ready = _inspect_pipeline_readiness(initialized_pipeline)
+            if is_degraded:
+                app.state.startup_error = "pipeline_init_failed:DegradedPipeline"
+                logger.error("API startup aborted because detection pipeline is degraded.")
+                raise RuntimeError(
+                    "Startup aborted: required detection components are degraded or unavailable."
+                )
+
+        app.state.pipeline = initialized_pipeline
 
         yield
 

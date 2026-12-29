@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "baseline_phase": "5.2",
+  "provenance": {
+    "metrics_report": "reports/phase5_2_baseline_metrics.json",
+    "split_summary_input_sha256": "219EFACA4CFDF16BD02A1044FA5EEDFD783810B092A818CD496606DEF0CDCAE7",
+    "expected_vocab_size": 50000
+  },
+  "verified_runtime_versions": {
+    "python": "3.14.2",
+    "scikit-learn": "1.10.0",
+    "joblib": "1.6.0",
+    "numpy": "2.5.5"
+  },
+  "artifacts": {
+    "logreg_balanced": {
+      "filename": "logreg_balanced.joblib",
+      "size_bytes": 2071433,
+      "sha256": "88cfd9f97ddf5879ee11ee0fb43eb777343396d7b44f78942efda2b1d5f2e82d"
+    },
+    "linear_svc_balanced": {
+      "filename": "linear_svc_balanced.joblib",
+      "size_bytes": 2271337,
+      "sha256": "4bd96bec4b8f601d2c5c3d6b6ef896168583c07a39eb179bed33de102c01d415"
+    }
+  }
+}
