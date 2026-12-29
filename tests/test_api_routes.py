@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from src.api.app import create_app
 from src.api.config import APISettings
 from src.api.routes import MAX_VALIDATION_ERRORS
-from src.inference.ml_predictor import HybridMLPredictor
+from src.inference.ml_predictor import ALLOWED_MODEL_PATHS, HybridMLPredictor
 from src.inference.ood_detector import OODDetector
 from src.inference.pipeline import HybridDetectionPipeline
 from src.inference.schemas import (
@@ -623,6 +623,11 @@ class TestAnalyzeEndpoint(unittest.TestCase):
         self.assertNotIn("model.joblib", joined_logs)
 
     def test_real_pipeline_smoke_test_end_to_end(self) -> None:
+        if not all(p.is_file() for p in ALLOWED_MODEL_PATHS.values()):
+            self.skipTest(
+                "Approved baseline .joblib artifacts not present locally; "
+                "skipping real-pipeline API smoke test."
+            )
         real_pipe = HybridDetectionPipeline.from_approved_baselines(strict=False)
         app = create_app(settings=APISettings(), pipeline=real_pipe)
         with TestClient(app) as client:

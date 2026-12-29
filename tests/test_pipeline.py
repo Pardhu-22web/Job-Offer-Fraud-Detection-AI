@@ -9,6 +9,7 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
+from src.inference.ml_predictor import ALLOWED_MODEL_PATHS
 from src.inference.ood_detector import OODDetector
 from src.inference.pipeline import HybridDetectionPipeline
 from src.inference.schemas import (
@@ -239,6 +240,12 @@ class TestHybridDetectionPipeline(unittest.TestCase):
             if isinstance(node, ast.ImportFrom) and node.module
         }
         self.assertEqual(imported & forbidden, set())
+
+        if not all(p.is_file() for p in ALLOWED_MODEL_PATHS.values()):
+            self.skipTest(
+                "Approved baseline .joblib artifacts not present locally; "
+                "network-import check passed, skipping live-baseline smoke test."
+            )
 
         # Live smoke test loading approved Phase 5.2 baselines once and reusing them
         pipe = HybridDetectionPipeline.from_approved_baselines(strict=False)
