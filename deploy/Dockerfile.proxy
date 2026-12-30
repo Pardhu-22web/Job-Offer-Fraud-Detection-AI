@@ -2,7 +2,7 @@
 # Note: Verify exact patch tags and optionally pin @sha256:<digest> from Docker Hub
 # before production promotion (see docs/deployment.md). Do not invent digests.
 
-FROM node:24.15.0-alpine AS frontend-builder
+FROM node:26.15.1-alpine AS frontend-builder
 
 WORKDIR /build
 
