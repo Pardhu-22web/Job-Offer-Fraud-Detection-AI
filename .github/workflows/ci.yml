@@ -146,6 +146,35 @@ jobs:
             echo "PROXY_IMAGE_CLEAN"
           '
 
+      - name: Scan backend image with Trivy (report-only baseline)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: "v0.77.0"
+          scan-type: image
+          image-ref: ci-validate-backend
+          vuln-type: os,library
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          format: table
+          exit-code: "0"
+          hide-progress: true
+
+      - name: Scan proxy image with Trivy (report-only baseline)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: "v0.77.0"
+          scan-type: image
+          image-ref: ci-validate-proxy
+          vuln-type: os,library
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          format: table
+          exit-code: "0"
+          hide-progress: true
+          skip-setup-trivy: true
+
       - name: Clean up temporary CI .env.production
         if: always()
         run: rm -f .env.production
