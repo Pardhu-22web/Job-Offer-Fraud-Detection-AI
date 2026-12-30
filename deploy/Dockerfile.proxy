@@ -19,6 +19,9 @@ RUN npm run build
 
 FROM caddy:2.11-alpine AS proxy
 
+# Upgrade base Alpine OS packages (e.g., busybox, openssl) to pick up security fixes.
+RUN apk upgrade --no-cache
+
 # Default official Caddy image user (root) is kept so named volumes (/data, /config)
 # remain writable for automatic TLS issuance/renewal and binding :80/:443 works with
 # cap_drop: [ALL] + cap_add: [NET_BIND_SERVICE].
