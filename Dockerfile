@@ -2,7 +2,7 @@
 # Note: Verify the exact patch tag and optionally pin @sha256:<digest> from Docker Hub
 # before production promotion (see docs/deployment.md). Do not invent digests.
 
-FROM python:3.14.2-slim AS builder
+FROM python:3.15.3-slim AS builder
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1
@@ -15,7 +15,7 @@ RUN /opt/venv/bin/pip install --no-cache-dir -r requirements-runtime.txt \
     && /opt/venv/bin/pip check
 
 
-FROM python:3.14.2-slim AS runtime
+FROM python:3.15.3-slim AS runtime
 
 ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
