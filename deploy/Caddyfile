@@ -1,5 +1,5 @@
 # Production Caddyfile — Job Offer Fraud Detection
-# Validation: Successfully checked with Caddy 2.10 using the built proxy image.
+# Validation: Successfully checked with Caddy 2.11 using the built proxy image.
 # Re-run caddy validate after any configuration or image-version changes.
 # See docs/deployment.md for production deployment and verification steps.
 

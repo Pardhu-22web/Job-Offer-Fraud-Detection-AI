@@ -2,7 +2,7 @@
 
 This guide covers deploying the Job Offer Fraud Detection System with the two-container architecture:
 
-- **`proxy`** (`caddy:2.10-alpine` + built React/Vite SPA): terminates HTTPS, redirects HTTP→HTTPS, serves static assets, and proxies `/api/*` to the private backend.
+- **`proxy`** (`caddy:2.11-alpine` + built React/Vite SPA): terminates HTTPS, redirects HTTP→HTTPS, serves static assets, and proxies `/api/*` to the private backend.
 - **`backend`** (`python:3.14.2-slim`, non-root UID `10001`, read-only root filesystem): runs FastAPI + offline hybrid detection on an unexposed internal network (`port 8000` is never published).
 
 > **Validation status:** The Docker images were successfully built and tested on a Docker-capable host. Compose configuration and Caddy syntax validation passed, and the deployment verification checks were exercised locally. Production DNS, live HTTPS certificate issuance, and public-host operation must still be verified on the actual production host before launch.
@@ -66,7 +66,7 @@ docker run --rm --env SITE_ADDRESS=app.example.com \
   caddy validate --config /etc/caddy/Caddyfile
 ```
 
-The current Caddyfile has been validated with Caddy 2.10 using the built proxy image. If validation fails after changing the Caddy image version or configuration, treat it as a deployment blocker. Review the exact validation error and update the configuration without removing privacy protections or API security headers. Re-run validation before starting the services.
+The current Caddyfile has been validated with Caddy 2.11 using the built proxy image. If validation fails after changing the Caddy image version or configuration, treat it as a deployment blocker. Review the exact validation error and update the configuration without removing privacy protections or API security headers. Re-run validation before starting the services.
 
 ### 3.2 Start services
 ```bash
@@ -80,12 +80,12 @@ docker compose --env-file .env.production ps
 
 ## 4. Base-Image Version Pinning & Updates
 
-The Dockerfiles use explicit version tags (`python:3.14.2-slim`, `node:24.15.0-alpine`, `caddy:2.10-alpine`) without invented SHA-256 digests. Confirm tag availability on your registry during the first pull. To pin immutable digests and update safely:
+The Dockerfiles use explicit version tags (`python:3.14.2-slim`, `node:26.15.1-alpine`, `caddy:2.11-alpine`) without invented SHA-256 digests. Confirm tag availability on your registry during the first pull. To pin immutable digests and update safely:
 
 ```bash
 docker buildx imagetools inspect python:3.14.2-slim
-docker buildx imagetools inspect node:24.15.0-alpine
-docker buildx imagetools inspect caddy:2.10-alpine
+docker buildx imagetools inspect node:26.15.1-alpine
+docker buildx imagetools inspect caddy:2.11-alpine
 ```
 
 After verifying digests from the live registry, optionally append `@sha256:<digest>` in `Dockerfile` and `deploy/Dockerfile.proxy`. On every update, re-run `pip check`, backend/frontend tests, image builds, and the verification checklist below.
