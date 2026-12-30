@@ -1,6 +1,6 @@
 # CI/CD Automation Guide
 
-> **Important:** This repository does not currently have a configured GitHub remote (`git remote -v` is empty). **GitHub Actions workflows will not run until you connect a GitHub repository and push `master` (or `main`).**
+> **Status:** Connected to GitHub (`origin`: `https://github.com/Pardhu-22web/Job-Offer-Fraud-Detection-AI.git`). GitHub Actions CI runs automatically on `push` and `pull_request` to `master` (and `main`), plus manual `workflow_dispatch`.
 >
 > **Production deployment remains manual.** No deployment credentials, SSH keys, or automatic deploy steps are included in CI.
 

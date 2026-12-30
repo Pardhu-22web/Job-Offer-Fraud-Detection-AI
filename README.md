@@ -25,10 +25,10 @@ Initial baseline scope (text-only binary classification on EMSCAD):
 
 ## Technology Stack
 
-Verified in `.venv` (**Python 3.14.2**, pinned in `requirements.txt`):
+Verified in Docker & CI (**Python 3.15.3**; local Windows `.venv` remains on **Python 3.14.2**; pinned in `requirements.txt` and `requirements-runtime.txt`):
 - **ML & Data:** Pandas (`3.1.2`), NumPy (`2.5.5`), Scikit-learn (`1.10.0`), Joblib (`1.6.0`), Matplotlib (`3.11.2`), Seaborn (`0.13.2`)
-- **Backend API (Phase 8):** FastAPI (`0.168.4`), Uvicorn (`0.58.0`), Pydantic (`2.14.4`), Starlette (`1.11.2`), HTTPX (`0.29.0`)
-- **Frontend (Phase 9):** React (`19.x`), TypeScript, Vite (`8.x`), Tailwind CSS (`4.x`), Vitest + React Testing Library (Node.js `24.15.0`, npm `11.12.1`)
+- **Backend API (Phase 8):** FastAPI (`0.168.5`), Uvicorn (`0.58.0`), Pydantic (`2.14.4`), Starlette (`1.11.2`), HTTPX (`0.29.0`)
+- **Frontend (Phase 9):** React (`19.x`), TypeScript, Vite (`8.x`), Tailwind CSS (`4.x`), Vitest + React Testing Library (Node.js `26.15.1` in Docker & CI; local `npm 11.12.1`)
 
 ---
 
@@ -138,7 +138,7 @@ The FastAPI backend is a thin, offline HTTP layer over the Phase 7 Hybrid Detect
 
 ### Prerequisites
 
-- **Python:** `3.14.2` (project environment verified in `.venv`)
+- **Python:** `3.15.3` (verified in Docker and GitHub Actions CI; local Windows `.venv` remains on `3.14.2`)
 - **Virtual environment setup & dependency installation (Windows PowerShell):**
 
 ```powershell
