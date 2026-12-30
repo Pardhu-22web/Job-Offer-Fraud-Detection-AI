@@ -12,7 +12,7 @@ Triggered on `push` and `pull_request` to `master` and `main`, plus manual `work
 
 | Job | What It Verifies |
 |---|---|
-| **`backend`** | Python `3.14.2`, `pip install -r requirements.txt`, `pip check`, full `unittest` suite, and `pip-audit -r requirements.txt`. |
+| **`backend`** | Python `3.14`, `pip install -r requirements.txt`, `pip check`, full `unittest` suite, strict `pip-audit -r requirements-runtime.txt`, and `pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9` (see Section 6). |
 | **`frontend`** | Node `24.15.0`, `npm ci --no-fund`, `npm run typecheck`, `npm test`, `npm run build`, and `npm audit --omit=dev --audit-level=high`. |
 | **`docker-validate`** | Copies `.env.production.example` to a temporary `.env.production`, runs `docker compose --env-file .env.production config --quiet`, builds `backend` and `proxy` images, validates `deploy/Caddyfile` via `--entrypoint caddy`, verifies backend UID/GID `10001`, verifies runtime-only isolation (`pandas`, `matplotlib`, `seaborn`, `httpx` absent), and confirms no `.joblib`, `.pkl`, `.pickle`, `.env*`, `.pem`, `.key`, or `.p12` files entered either image (while `manifest.json` is present in `backend`). |
 | **`secret-scan`** | Runs Gitleaks against repository history (`fetch-depth: 0`) with summary/artifact uploads disabled. |
@@ -27,6 +27,7 @@ Trained `.joblib` model binaries are intentionally excluded from Git (`.gitignor
 - **Skipped only when approved `.joblib` (or `data/`) files are absent:**
   - `tests/test_api_routes.py` — `test_real_pipeline_smoke_test_end_to_end`
   - `tests/test_pipeline.py` — live-baseline portion of `test_no_network_imports_and_live_baseline_smoke` (after the network-import check passes)
+  - `tests/test_baseline_pipeline.py` — `test_loader_excludes_locked_test_split` (synthetic `test_loader_excludes_locked_test_split_synthetic` always runs)
   - `tests/test_ml_predictor.py` — real baseline prediction test
   - `tests/test_model_integrity.py` — real approved artifact load test
   - `tests/test_ood_detector.py` — real baseline vocabulary test
@@ -98,3 +99,24 @@ Configured for weekly Monday update PRs across:
 - `github-actions` (`/`)
 
 **No auto-merge is enabled.** Always re-verify approved `.joblib` model loading, output parity, and `models/baselines/manifest.json` before merging any `numpy`, `scikit-learn`, or `joblib` update PR.
+
+---
+
+## 6. Dependency Audit Policy (`pip-audit`)
+
+The `backend` CI job runs **two separate `pip-audit` checks** so production vulnerabilities can never be masked by a dev-only exception:
+
+1. **Production runtime (strict, zero ignores):**
+   ```bash
+   pip-audit -r requirements-runtime.txt
+   ```
+   Any vulnerability in production runtime dependencies fails CI immediately.
+
+2. **Development, research, and test dependencies (narrow temporary exception):**
+   ```bash
+   pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
+   ```
+   - **Advisory:** `GHSA-rr9w-vmjp-9cg9` (`CVE-2026-137940`) in `Pillow 13.0.0`.
+   - **Why it exists:** `Pillow 13.0.0` is pulled in transitively by `matplotlib==3.11.2` (and `seaborn==0.13.2` → `matplotlib`) for offline chart generation (`fig.savefig()`). Pillow is **absent** from `requirements-runtime.txt` and the production Docker backend image (enforced by `docker-validate`). The application accepts only `application/json` and contains zero `PIL`, `ImageMath`, `lambda_eval`, `unsafe_eval`, or untrusted image-decoding code.
+   - **Other dev vulnerabilities still fail CI:** Only the single `GHSA-rr9w-vmjp-9cg9` identifier is ignored; all other findings in `requirements.txt` remain blocking.
+   - **Removal condition:** Remove `--ignore-vuln GHSA-rr9w-vmjp-9cg9` from `.github/workflows/ci.yml` and this section as soon as a verified patched Pillow release (e.g. `>= 13.1.0`) is published on PyPI and resolves cleanly in CI.
