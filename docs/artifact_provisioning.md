@@ -32,7 +32,7 @@ Both files must be regular files (not symlinks) located directly inside `models/
 
 ## Informational Runtime Versions
 
-The `verified_runtime_versions` field in `manifest.json` records the **verified runtime environment observations** used to load and validate the approved baseline artifacts (`python 3.14.2`, `scikit-learn 1.10.0`, `joblib 1.6.0`, `numpy 2.5.5`). It is informational only:
+The `verified_runtime_versions` field in `manifest.json` records the **verified runtime environment observations** used to load and validate the approved baseline artifacts (`python 3.15.3`, `scikit-learn 1.10.0`, `joblib 1.6.0`, `numpy 2.5.5`). It is informational only:
 
 - It does **not** claim to record original training-time package versions (which are not recorded in `reports/phase5_2_baseline_metrics.json`).
 - Runtime startup does **not** perform automatic version-equality rejection based on those strings.

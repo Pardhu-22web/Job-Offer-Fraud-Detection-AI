@@ -1,4 +1,4 @@
-# Full developer, research, and test dependencies (Python 3.14.2 verified pins).
+# Full developer, research, and test dependencies (Python 3.15.3 verified pins).
 -r requirements-runtime.txt
 
 # Research / data / evaluation / visualization packages

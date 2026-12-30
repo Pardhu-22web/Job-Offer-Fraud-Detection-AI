@@ -3,7 +3,7 @@
 This guide covers deploying the Job Offer Fraud Detection System with the two-container architecture:
 
 - **`proxy`** (`caddy:2.11-alpine` + built React/Vite SPA): terminates HTTPS, redirects HTTP→HTTPS, serves static assets, and proxies `/api/*` to the private backend.
-- **`backend`** (`python:3.14.2-slim`, non-root UID `10001`, read-only root filesystem): runs FastAPI + offline hybrid detection on an unexposed internal network (`port 8000` is never published).
+- **`backend`** (`python:3.15.3-slim`, non-root UID `10001`, read-only root filesystem): runs FastAPI + offline hybrid detection on an unexposed internal network (`port 8000` is never published).
 
 > **Validation status:** The Docker images were successfully built and tested on a Docker-capable host. Compose configuration and Caddy syntax validation passed, and the deployment verification checks were exercised locally. Production DNS, live HTTPS certificate issuance, and public-host operation must still be verified on the actual production host before launch.
 
@@ -80,10 +80,10 @@ docker compose --env-file .env.production ps
 
 ## 4. Base-Image Version Pinning & Updates
 
-The Dockerfiles use explicit version tags (`python:3.14.2-slim`, `node:26.15.1-alpine`, `caddy:2.11-alpine`) without invented SHA-256 digests. Confirm tag availability on your registry during the first pull. To pin immutable digests and update safely:
+The Dockerfiles use explicit version tags (`python:3.15.3-slim`, `node:26.15.1-alpine`, `caddy:2.11-alpine`) without invented SHA-256 digests. Confirm tag availability on your registry during the first pull. To pin immutable digests and update safely:
 
 ```bash
-docker buildx imagetools inspect python:3.14.2-slim
+docker buildx imagetools inspect python:3.15.3-slim
 docker buildx imagetools inspect node:26.15.1-alpine
 docker buildx imagetools inspect caddy:2.11-alpine
 ```
