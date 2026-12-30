@@ -36,8 +36,12 @@ COPY src/ /app/src/
 COPY models/baselines/manifest.json /app/models/baselines/manifest.json
 
 # Keep code and integrity manifest owned by root and read-only to appuser.
+# Remove pip from the runtime image (unneeded after builder installs wheels; also eliminates
+# pip's stripped vendored setuptools==70.3.0 SBOM entry flagged as CVE-2025-47273).
 # Runtime .joblib binaries are mounted read-only at runtime (never baked into the image).
-RUN chmod 0755 /app/models /app/models/baselines \
+RUN /opt/venv/bin/python -m pip uninstall -y pip \
+    && /usr/local/bin/python -m pip uninstall -y pip \
+    && chmod 0755 /app/models /app/models/baselines \
     && chmod -R a+rX,go-w /app/src /app/models/baselines/manifest.json
 
 USER 10001:10001
