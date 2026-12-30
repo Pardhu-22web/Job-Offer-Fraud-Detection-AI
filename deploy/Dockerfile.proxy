@@ -2,7 +2,7 @@
 # Note: Verify exact patch tags and optionally pin @sha256:<digest> from Docker Hub
 # before production promotion (see docs/deployment.md). Do not invent digests.
 
-FROM node:24.15.0-alpine AS frontend-builder
+FROM node:26.15.1-alpine AS frontend-builder
 
 WORKDIR /build
 
@@ -17,7 +17,7 @@ ENV VITE_API_BASE_URL=""
 RUN npm run build
 
 
-FROM caddy:2.10-alpine AS proxy
+FROM caddy:2.11-alpine AS proxy
 
 # Default official Caddy image user (root) is kept so named volumes (/data, /config)
 # remain writable for automatic TLS issuance/renewal and binding :80/:443 works with

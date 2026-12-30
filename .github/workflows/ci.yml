@@ -26,12 +26,12 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Python 3.14.2
-        uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.2"
+          python-version: "3.14"
           cache: pip
           cache-dependency-path: |
             requirements.txt
@@ -51,7 +51,14 @@ jobs:
       - name: Audit Python dependencies (pip-audit)
         run: |
           python -m pip install pip-audit
-          pip-audit -r requirements.txt
+          # Production runtime dependencies: strict audit with zero ignored vulnerabilities.
+          pip-audit -r requirements-runtime.txt
+          # Dev/research/test dependencies: temporary narrow exception for GHSA-rr9w-vmjp-9cg9
+          # (CVE-2026-137940, Pillow 13.0.0 transitive via matplotlib==3.11.2).
+          # Pillow is absent from requirements-runtime.txt and the Docker backend image,
+          # and the codebase does not use ImageMath or decode untrusted images.
+          # Remove --ignore-vuln GHSA-rr9w-vmjp-9cg9 once a verified patched Pillow release is on PyPI.
+          pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   frontend:
     name: Frontend Checks, Tests & Build
@@ -63,12 +70,12 @@ jobs:
         working-directory: frontend
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Node 24.15.0
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - name: Set up Node 26.15.1
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.15.0"
+          node-version: "26.15.1"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -96,7 +103,7 @@ jobs:
       COMPOSE_PROJECT_NAME: ci-validate
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Create non-secret CI .env.production from example
         run: cp .env.production.example .env.production
@@ -151,12 +158,12 @@ jobs:
       pull-requests: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Run Gitleaks secret scan
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c8 # v2.3.9
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_SUMMARY: "false"
