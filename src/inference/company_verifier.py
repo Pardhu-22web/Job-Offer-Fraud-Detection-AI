@@ -125,6 +125,13 @@ def _normalize_domain(raw: str) -> str | None:
     if not cleaned:
         return None
 
+    # Reject backslashes in the authority segment before '@' stripping or
+    # urlsplit() to prevent WHATWG browser vs. Python urlsplit confusion.
+    if "://" not in cleaned:
+        authority_prefix = cleaned.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+        if "\\" in authority_prefix:
+            return None
+
     # Handle email addresses by keeping ONLY the domain portion.
     if "@" in cleaned and "://" not in cleaned:
         cleaned = cleaned.rsplit("@", 1)[-1].strip()
@@ -132,6 +139,8 @@ def _normalize_domain(raw: str) -> str | None:
     to_parse = cleaned if "://" in cleaned else f"//{cleaned}"
     try:
         parts = urlsplit(to_parse)
+        if "\\" in parts.netloc:
+            return None
         host = parts.hostname
     except ValueError:
         return None

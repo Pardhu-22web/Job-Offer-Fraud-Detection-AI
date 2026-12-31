@@ -72,6 +72,42 @@ class TestCompanyVerifier(unittest.TestCase):
             )
             self.assertEqual(res.verification_status, "mismatched", bad_url)
 
+    def test_backslash_authority_confusion_never_matches_trusted_reference(self) -> None:
+        # Must NOT return verified_domain_match for backslash-in-authority URLs/emails
+        for kwargs in (
+            {"application_url": r"https://evil.com\@acme.com/login"},
+            {"application_url": r"https://acme.com\@evil.com/login"},
+            {"application_url": r"HTTPS://EVIL.COM\@ACME.COM/login"},
+            {"application_url": r"evil.com\@acme.com/login"},
+            {"application_url": r"https://evil.com\foo"},
+            {"sender_email": r"evil.com\@acme.com"},
+            {"sender_email": r"user\name@acme.com"},
+        ):
+            res = verify_company_identity(
+                claimed_company="Acme Corp",
+                reference_domains=("acme.com",),
+                **kwargs,
+            )
+            self.assertEqual(res.verification_status, "unknown", kwargs)
+            self.assertEqual(res.authenticity_status, "insufficient_information", kwargs)
+            self.assertEqual(res.checked_domains, (), kwargs)
+
+        # Legitimate URL, ordinary userinfo, and backslashes in path/query remain accepted
+        for ok_url in (
+            "https://acme.com/login",
+            "https://user:pass@acme.com/login",
+            r"https://acme.com/path\to\file",
+            r"https://acme.com/login?next=a\b",
+            r"acme.com/path\to\file",
+        ):
+            res_ok = verify_company_identity(
+                claimed_company="Acme Corp",
+                application_url=ok_url,
+                reference_domains=("acme.com",),
+            )
+            self.assertEqual(res_ok.verification_status, "verified_domain_match", ok_url)
+            self.assertEqual(res_ok.checked_domains, ("acme.com",), ok_url)
+
     def test_free_email_in_reference_domains_never_verifies(self) -> None:
         res = verify_company_identity(
             claimed_company="Acme Corp",
