@@ -245,6 +245,53 @@ class TestURLAnalyzerCore(unittest.TestCase):
         idn = analyze_urls("https://xn--bcher-kva.example/jobs")
         self.assertEqual(idn.items[0].flags, ("punycode_idn",))
 
+    def test_backslash_in_url_authority_rejected_without_spoofing(self) -> None:
+        # Backslash-@ authority confusion & malformed backslash-authority variants
+        for bad_url, expected_flags in (
+            (r"https://evil.com\@trusted.com/login", {"malformed_url", "userinfo_in_url"}),
+            (r"https://trusted.com\@evil.com/login", {"malformed_url", "userinfo_in_url"}),
+            (r"HTTPS://EVIL.COM\@TRUSTED.COM/login", {"malformed_url", "userinfo_in_url"}),
+            (r"hxxps://evil.com\@trusted.com/login", {"malformed_url", "userinfo_in_url", "non_standard_scheme"}),
+            (r"http:\\evil.com", {"malformed_url", "insecure_http"}),
+            (r"https://evil.com\foo", {"malformed_url"}),
+            (r"https://user:SuperSecret99@trusted.com\foo", {"malformed_url", "userinfo_in_url"}),
+        ):
+            res = analyze_urls("ok", application_url=bad_url)
+            self.assertEqual(res.overall_status, "heuristic_warning", bad_url)
+            self.assertEqual(len(res.items), 1, bad_url)
+            self.assertEqual(res.items[0].domain, "invalid-url", bad_url)
+            self.assertTrue(expected_flags <= set(res.items[0].flags), (bad_url, res.items[0].flags))
+            payload = json.dumps(res.to_dict()).lower()
+            self.assertNotIn("trusted.com", payload, bad_url)
+            self.assertNotIn("supersecret99", payload, bad_url)
+
+        # Schemeless backslash-@ in body text is also rejected safely
+        schemeless = analyze_urls(r"Visit evil.com\@trusted.com/login now.")
+        self.assertEqual(schemeless.overall_status, "heuristic_warning")
+        self.assertEqual(schemeless.items[0].domain, "invalid-url")
+        self.assertIn("malformed_url", schemeless.items[0].flags)
+        self.assertNotIn("trusted.com", json.dumps(schemeless.to_dict()).lower())
+
+        # Legitimate URL, ordinary userinfo, and backslash in path/query remain supported
+        clean = analyze_urls("https://trusted.com/login")
+        self.assertEqual(clean.items[0].domain, "trusted.com")
+        self.assertEqual(clean.items[0].status, "no_suspicious_indicators")
+        self.assertEqual(clean.items[0].flags, ())
+
+        userinfo = analyze_urls("https://user:OrdinarySecret88@trusted.com/login")
+        self.assertEqual(userinfo.items[0].domain, "trusted.com")
+        self.assertEqual(userinfo.items[0].flags, ("userinfo_in_url",))
+        self.assertNotIn("OrdinarySecret88", json.dumps(userinfo.to_dict()))
+
+        for path_url in (
+            r"https://trusted.com/path\to\file",
+            r"https://trusted.com/login?next=a\b",
+        ):
+            res_ok = analyze_urls("ok", application_url=path_url)
+            self.assertEqual(res_ok.items[0].domain, "trusted.com", path_url)
+            self.assertEqual(res_ok.items[0].status, "no_suspicious_indicators", path_url)
+            self.assertEqual(res_ok.items[0].flags, (), path_url)
+
     def test_embedded_domain_in_subdomain_positive_and_negative_cases(self) -> None:
         from src.inference.url_analyzer import _has_embedded_domain_in_subdomain
 

@@ -380,19 +380,23 @@ class HybridDetectionPipeline:
                 )
 
         mismatched_company_domains: tuple[str, ...] | None = None
-        if (
-            company_findings.verification_status == "mismatched"
-            and reference_source_trusted
-            and operator_refs
-        ):
-            unmatched = tuple(
-                d
-                for d in company_findings.checked_domains
-                if _is_usable_non_free_domain(d)
-                and not _host_matches_any_reference(d, operator_refs)
-            )
-            if unmatched:
-                mismatched_company_domains = unmatched
+        if company_findings.verification_status == "mismatched":
+            if company_findings.domain_provenance:
+                prov_mismatched = tuple(
+                    p.domain
+                    for p in company_findings.domain_provenance
+                    if p.category in {"conflict_trusted_reference", "unverified_mismatch"}
+                )
+                mismatched_company_domains = prov_mismatched
+            elif reference_source_trusted and operator_refs:
+                unmatched = tuple(
+                    d
+                    for d in company_findings.checked_domains
+                    if _is_usable_non_free_domain(d)
+                    and not _host_matches_any_reference(d, operator_refs)
+                )
+                if unmatched:
+                    mismatched_company_domains = unmatched
 
         return assess_risk(
             ml_result=ml_result,

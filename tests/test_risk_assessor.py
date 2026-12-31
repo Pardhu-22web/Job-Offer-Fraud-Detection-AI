@@ -11,6 +11,7 @@ from src.inference.risk_assessor import assess_risk
 from src.inference.schemas import (
     CompanyFinding,
     DetectedSignal,
+    DomainProvenanceItem,
     LinearSVCScore,
     LogRegScore,
     MLResult,
@@ -705,6 +706,96 @@ class TestRiskAssessorScoringAndBoundaries(unittest.TestCase):
         self.assertIn("Both direct abuse families were detected together", r_dual_ml_only.explanation)
         self.assertNotIn("at least two provenance-distinct", r_dual_ml_only.explanation)
         self.assertNotIn("Additional non-G1 corroborating evidence", r_dual_ml_only.explanation)
+
+    def test_m2_overlap_uses_domain_provenance_and_preserves_legacy_empty_provenance(self) -> None:
+        # 1. Direct assess_risk() with populated provenance (no mismatched_company_domains arg)
+        #    excludes possible_lexical_match and free_email so overlap collapses to 12.
+        cf_prov = CompanyFinding(
+            claimed_company="Acme Corp",
+            verification_status="mismatched",
+            checked_domains=("acme.com", "gmail.com", "evil.example"),
+            authenticity_status="unverified_lexical_mismatch",
+            reference_source_trusted=False,
+            domain_provenance=(
+                DomainProvenanceItem(
+                    domain="acme.com",
+                    sources=("sender_email",),
+                    category="possible_lexical_match",
+                ),
+                DomainProvenanceItem(
+                    domain="gmail.com",
+                    sources=("message_body",),
+                    category="free_email",
+                ),
+                DomainProvenanceItem(
+                    domain="evil.example",
+                    sources=("application_url",),
+                    category="unverified_mismatch",
+                ),
+            ),
+            explanation="Unverified mismatch on evil.example.",
+        )
+        res_prov = assess_risk(
+            ml_result=_ml(0.0, 0.0),
+            detected_signals=(),
+            url_findings=_url_with_flags("evil.example", ("insecure_http", "userinfo_in_url")),
+            company_findings=cf_prov,
+            unknown_pattern_check=_ood("in_distribution"),
+            reference_source_trusted=False,
+        )
+        assert res_prov.score_breakdown is not None
+        self.assertEqual(res_prov.score_breakdown.groups[3].points, 7)
+        self.assertEqual(res_prov.score_breakdown.groups[4].points, 7)
+        self.assertEqual(res_prov.score_breakdown.domain_overlap_adjustment, -2)
+        self.assertEqual(res_prov.risk_score, 12)
+
+        # 2. Populated provenance with NO mismatch-category items does NOT classify
+        #    every checked domain as a mismatch.
+        cf_no_mismatch_cat = CompanyFinding(
+            claimed_company="Acme Corp",
+            verification_status="mismatched",
+            checked_domains=("acme.com", "evil.example"),
+            authenticity_status="unverified_lexical_mismatch",
+            reference_source_trusted=False,
+            domain_provenance=(
+                DomainProvenanceItem(
+                    domain="acme.com",
+                    sources=("sender_email",),
+                    category="possible_lexical_match",
+                ),
+                DomainProvenanceItem(
+                    domain="evil.example",
+                    sources=("application_url",),
+                    category="unassessed",
+                ),
+            ),
+            explanation="Synthetic inconsistent provenance.",
+        )
+        res_no_mismatch_cat = assess_risk(
+            ml_result=_ml(0.0, 0.0),
+            detected_signals=(),
+            url_findings=_url_with_flags("evil.example", ("insecure_http", "userinfo_in_url")),
+            company_findings=cf_no_mismatch_cat,
+            unknown_pattern_check=_ood("in_distribution"),
+            reference_source_trusted=False,
+        )
+        assert res_no_mismatch_cat.score_breakdown is not None
+        self.assertEqual(res_no_mismatch_cat.score_breakdown.domain_overlap_adjustment, 0)
+        self.assertEqual(res_no_mismatch_cat.risk_score, 14)
+
+        # 3. Legacy/synthetic CompanyFinding with empty domain_provenance retains fallback
+        cf_legacy = _company("mismatched", ("evil.example",))
+        res_legacy = assess_risk(
+            ml_result=_ml(0.0, 0.0),
+            detected_signals=(),
+            url_findings=_url_with_flags("evil.example", ("insecure_http", "userinfo_in_url")),
+            company_findings=cf_legacy,
+            unknown_pattern_check=_ood("in_distribution"),
+            reference_source_trusted=False,
+        )
+        assert res_legacy.score_breakdown is not None
+        self.assertEqual(res_legacy.score_breakdown.domain_overlap_adjustment, -2)
+        self.assertEqual(res_legacy.risk_score, 12)
 
 
 if __name__ == "__main__":

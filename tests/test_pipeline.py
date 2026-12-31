@@ -535,6 +535,160 @@ class TestHybridDetectionPipeline(unittest.TestCase):
         self.assertNotIn("SecretPw123", payload)
         self.assertNotIn("482913", payload)
 
+    def test_m1_backslash_authority_blocked_end_to_end(self) -> None:
+        pipe = HybridDetectionPipeline(
+            ml_predictor=_mock_ml(0.0, 0.0),
+            ood_detector=_synth_ood(),
+            trusted_reference_domains={"Acme Corp": ("acme.com",)},
+        )
+        res = pipe.analyze(
+            PredictionRequest(
+                raw_message="Please apply at the provided link.",
+                claimed_company="Acme Corp",
+                application_url=r"https://evil.com\@acme.com/login",
+            )
+        )
+        self.assertEqual(res.company_findings.verification_status, "unknown")
+        self.assertEqual(res.company_findings.authenticity_status, "insufficient_information")
+        self.assertEqual(res.company_findings.checked_domains, ())
+        self.assertEqual(res.url_findings.items[0].domain, "invalid-url")
+        self.assertIn("malformed_url", res.url_findings.items[0].flags)
+        self.assertIn("userinfo_in_url", res.url_findings.items[0].flags)
+        self.assertNotIn("verified_domain_match", json.dumps(res.to_dict()))
+
+    def test_m2_same_domain_overlap_and_distinct_domains_in_pipeline(self) -> None:
+        pipe_untrusted = HybridDetectionPipeline(
+            ml_predictor=_mock_ml(0.0, 0.0),
+            ood_detector=_synth_ood(),
+        )
+        pipe_trusted = HybridDetectionPipeline(
+            ml_predictor=_mock_ml(0.0, 0.0),
+            ood_detector=_synth_ood(),
+            trusted_reference_domains={"Acme Corp": ("acme.com",)},
+        )
+
+        # 1. Matching sender + flagged mismatched application URL (untrusted): capped at 12
+        res_untrusted_overlap = pipe_untrusted.analyze(
+            PredictionRequest(
+                raw_message="Apply using the link below.",
+                claimed_company="Acme Corp",
+                sender_email="hr@acme.com",
+                application_url="http://user:pass@totally-unrelated.example/apply",
+            )
+        )
+        assert res_untrusted_overlap.score_breakdown is not None
+        self.assertEqual(res_untrusted_overlap.score_breakdown.groups[3].points, 7)
+        self.assertEqual(res_untrusted_overlap.score_breakdown.groups[4].points, 7)
+        self.assertEqual(res_untrusted_overlap.score_breakdown.domain_overlap_adjustment, -2)
+        self.assertEqual(res_untrusted_overlap.risk_score, 12)
+
+        # 2. Matching sender without mismatched application domain (trusted & untrusted)
+        for p in (pipe_untrusted, pipe_trusted):
+            res_match = p.analyze(
+                PredictionRequest(
+                    raw_message="Apply on our official site.",
+                    claimed_company="Acme Corp",
+                    sender_email="hr@acme.com",
+                    application_url="https://jobs.acme.com/apply",
+                )
+            )
+            assert res_match.score_breakdown is not None
+            self.assertEqual(res_match.score_breakdown.groups[4].points, 0)
+            self.assertEqual(res_match.score_breakdown.domain_overlap_adjustment, 0)
+
+        # 3. Trusted reference: matching sender + flagged mismatched app URL -> capped at 12
+        res_trusted_overlap = pipe_trusted.analyze(
+            PredictionRequest(
+                raw_message="Apply using the link below.",
+                claimed_company="Acme Corp",
+                sender_email="hr@acme.com",
+                application_url="http://user:pass@evil.example/apply",
+            )
+        )
+        assert res_trusted_overlap.score_breakdown is not None
+        self.assertEqual(res_trusted_overlap.score_breakdown.groups[3].points, 7)
+        self.assertEqual(res_trusted_overlap.score_breakdown.groups[4].points, 10)
+        self.assertEqual(res_trusted_overlap.score_breakdown.domain_overlap_adjustment, -5)
+        self.assertEqual(res_trusted_overlap.risk_score, 12)
+
+        # 4. Trusted reference: distinct mismatched sender + flagged URL -> no collapse
+        res_trusted_distinct = pipe_trusted.analyze(
+            PredictionRequest(
+                raw_message="Apply using the link below.",
+                claimed_company="Acme Corp",
+                sender_email="hr@other.example",
+                application_url="https://user:pass@evil.example/apply",
+            )
+        )
+        assert res_trusted_distinct.score_breakdown is not None
+        self.assertEqual(res_trusted_distinct.score_breakdown.domain_overlap_adjustment, 0)
+        self.assertEqual(res_trusted_distinct.risk_score, 15)
+
+        # 5. Free email + flagged mismatched corporate domain (untrusted) -> capped at 12
+        res_free_plus_mismatch = pipe_untrusted.analyze(
+            PredictionRequest(
+                raw_message="Apply using the link below.",
+                claimed_company="Acme Corp",
+                sender_email="hr@gmail.com",
+                application_url="http://user:pass@evil.example/apply",
+            )
+        )
+        assert res_free_plus_mismatch.score_breakdown is not None
+        self.assertEqual(res_free_plus_mismatch.score_breakdown.domain_overlap_adjustment, -2)
+        self.assertEqual(res_free_plus_mismatch.risk_score, 12)
+
+        # 6. Missing sender (only app URL) and missing app URL (only sender)
+        res_app_only = pipe_untrusted.analyze(
+            PredictionRequest(
+                raw_message="Apply using the link below.",
+                claimed_company="Acme Corp",
+                application_url="http://user:pass@evil.example/apply",
+            )
+        )
+        assert res_app_only.score_breakdown is not None
+        self.assertEqual(res_app_only.score_breakdown.domain_overlap_adjustment, -2)
+        self.assertEqual(res_app_only.risk_score, 12)
+
+        res_sender_only = pipe_untrusted.analyze(
+            PredictionRequest(
+                raw_message="Reply to this message.",
+                claimed_company="Acme Corp",
+                sender_email="hr@evil.example",
+            )
+        )
+        assert res_sender_only.score_breakdown is not None
+        self.assertEqual(res_sender_only.score_breakdown.groups[3].points, 0)
+        self.assertEqual(res_sender_only.score_breakdown.groups[4].points, 7)
+        self.assertEqual(res_sender_only.score_breakdown.domain_overlap_adjustment, 0)
+        self.assertEqual(res_sender_only.risk_score, 7)
+
+        # 7. Multiple distinct domains: matching + unflagged mismatched + flagged mismatched
+        #    keeps independent mismatch evidence separate (adj=0)
+        res_multi_distinct = pipe_untrusted.analyze(
+            PredictionRequest(
+                raw_message="Contact hr@other-sender.example for questions.",
+                claimed_company="Acme Corp",
+                sender_email="hr@acme.com",
+                application_url="http://user:pass@evil-login.example/apply",
+            )
+        )
+        assert res_multi_distinct.score_breakdown is not None
+        self.assertEqual(res_multi_distinct.score_breakdown.domain_overlap_adjustment, 0)
+        self.assertEqual(res_multi_distinct.risk_score, 14)
+
+        # 8. Multiple mismatched domains where ALL overlap flagged URLs -> capped at 12
+        res_multi_all_flagged = pipe_untrusted.analyze(
+            PredictionRequest(
+                raw_message="Visit http://evil-one.example/info for details.",
+                claimed_company="Acme Corp",
+                sender_email="hr@acme.com",
+                application_url="http://user:pass@evil-two.example/apply",
+            )
+        )
+        assert res_multi_all_flagged.score_breakdown is not None
+        self.assertEqual(res_multi_all_flagged.score_breakdown.domain_overlap_adjustment, -2)
+        self.assertEqual(res_multi_all_flagged.risk_score, 12)
+
 
 if __name__ == "__main__":
     unittest.main()

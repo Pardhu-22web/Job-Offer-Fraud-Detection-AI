@@ -217,13 +217,20 @@ def _find_overlapping_domains(
     if company_findings.verification_status != "mismatched" or not flagged_hosts:
         return False, ()
 
+    if mismatched_domains is not None:
+        raw_candidates: Iterable[str] = mismatched_domains
+    elif company_findings.domain_provenance:
+        raw_candidates = [
+            p.domain
+            for p in company_findings.domain_provenance
+            if p.category in {"conflict_trusted_reference", "unverified_mismatch"}
+        ]
+    else:
+        raw_candidates = company_findings.checked_domains
+
     candidates = [
         _normalize_host(d)
-        for d in (
-            mismatched_domains
-            if mismatched_domains is not None
-            else company_findings.checked_domains
-        )
+        for d in raw_candidates
         if _normalize_host(d)
     ]
     if not candidates:

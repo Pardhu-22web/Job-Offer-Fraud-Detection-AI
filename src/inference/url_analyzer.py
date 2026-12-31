@@ -70,7 +70,7 @@ _SCHEME_URL_RE = re.compile(
 
 # `www.` prefixed URLs without scheme.
 _WWW_URL_RE = re.compile(
-    r"(?<![A-Za-z0-9@._/-])www\.[A-Za-z0-9\u0080-\uffff.-]{1,250}(?:[/?#][^\s<>\"']*)?",
+    r"(?<![A-Za-z0-9@._/-])www\.[A-Za-z0-9\u0080-\uffff.-]{1,250}(?:[/?#\\][^\s<>\"']*)?",
     re.IGNORECASE,
 )
 
@@ -78,13 +78,13 @@ _WWW_URL_RE = re.compile(
 _BARE_IPV4_URL_RE = re.compile(
     r"(?<![A-Za-z0-9@._/-])"
     r"(?:\d{1,3}\.){3}\d{1,3}"
-    r"(?::\d{1,5})?(?:[/?#][^\s<>\"']*)?"
+    r"(?::\d{1,5})?(?:[/?#\\][^\s<>\"']*)?"
 )
 _BARE_DOMAIN_URL_RE = re.compile(
     r"(?<![A-Za-z0-9@._/-])"
     r"(?:[A-Za-z0-9\u0080-\uffff](?:[A-Za-z0-9\u0080-\uffff-]{0,61}[A-Za-z0-9\u0080-\uffff])?\.)+"
     r"(?:xn--[A-Za-z0-9-]{2,59}|[A-Za-z\u0080-\uffff]{2,24})"
-    r"(?::\d{1,5})?(?:[/?#][^\s<>\"']*)?"
+    r"(?::\d{1,5})?(?:[/?#\\][^\s<>\"']*)?"
 )
 
 _OBFUSCATED_IPV4_HOST_RE = re.compile(
@@ -502,6 +502,21 @@ def _inspect_single_url(raw_url: str) -> tuple[tuple[Any, ...], URLFindingItem]:
     # Detect userinfo (`user:pass@host` or `trusted.com@evil.example`) without exposing it.
     if "@" in parts.netloc:
         flags.append("userinfo_in_url")
+
+    # Reject backslashes in URL authority before trusting `parts.hostname`
+    # (prevents WHATWG browser vs. Python urlsplit authority confusion).
+    if "\\" in parts.netloc:
+        flags.append("malformed_url")
+        return (
+            ("malformed", scheme, "invalid-url"),
+            URLFindingItem(
+                domain="invalid-url",
+                scheme=scheme,
+                status="heuristic_warning",
+                flags=tuple(sorted(set(flags))),
+                note=_WARNING_NOTE,
+            ),
+        )
 
     # Safely parse port.
     port: int | None = None
