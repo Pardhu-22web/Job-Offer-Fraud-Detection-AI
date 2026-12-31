@@ -14,7 +14,7 @@ Triggered on `push` and `pull_request` to `master` and `main`, plus manual `work
 |---|---|
 | **`backend`** | Python `3.15.3`, `pip install -r requirements.txt`, `pip check`, full `unittest` suite, strict `pip-audit -r requirements-runtime.txt`, and `pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9` (see Section 6). |
 | **`frontend`** | Node `26.15.1`, `npm ci --no-fund`, `npm run typecheck`, `npm test`, `npm run build`, and `npm audit --omit=dev --audit-level=high`. |
-| **`docker-validate`** | Copies `.env.production.example` to a temporary `.env.production`, runs `docker compose --env-file .env.production config --quiet`, builds `backend` and `proxy` images, validates `deploy/Caddyfile` via `--entrypoint caddy`, verifies backend UID/GID `10001`, verifies runtime-only isolation (`pandas`, `matplotlib`, `seaborn`, `httpx` absent), and confirms no `.joblib`, `.pkl`, `.pickle`, `.env*`, `.pem`, `.key`, or `.p12` files entered either image (while `manifest.json` is present in `backend`). |
+| **`docker-validate`** | Copies `.env.production.example` to a temporary `.env.production`, runs `docker compose --env-file .env.production config --quiet`, builds `backend` and `proxy` images, validates `deploy/Caddyfile` via `--entrypoint caddy`, verifies backend UID/GID `10001`, verifies runtime-only isolation (`pandas`, `matplotlib`, `seaborn`, `httpx` absent), confirms no `.joblib`, `.pkl`, `.pickle`, `.env*`, `.pem`, `.key`, or `.p12` files entered either image (while `manifest.json` is present in `backend`), and runs separate **report-only** Trivy `v0.77.0` vulnerability scans (`HIGH,CRITICAL`, `ignore-unfixed: false`, `exit-code: "0"`) on `ci-validate-backend` and `ci-validate-proxy`. |
 | **`secret-scan`** | Runs Gitleaks against repository history (`fetch-depth: 0`) with summary/artifact uploads disabled. |
 
 ---
@@ -68,7 +68,11 @@ docker run --rm --entrypoint caddy --env SITE_ADDRESS=app.example.com ci-validat
 
 ---
 
-## 4. Connecting to GitHub & Branch Protection
+## 4. GitHub Connection & Branch Protection
+
+> **Current repository state:** `origin` is already connected to `https://github.com/Pardhu-22web/Job-Offer-Fraud-Detection-AI.git`, and classic branch protection is **enabled** on `master` (PR required, `0` approving reviews for solo maintainer, all four `github-actions` status checks required with strict up-to-date enforcement, conversation resolution required, `enforce_admins` enabled, force pushes and branch deletion disabled).
+
+Reference setup steps (for forks or if protecting `main`):
 
 1. Create a GitHub repository (private or public).
 2. Add the remote and push your branch (never force-push unless intended):
